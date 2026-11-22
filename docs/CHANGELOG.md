@@ -4,6 +4,14 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-17 — Partial 10:1 DLIO study plots
+
+- Added explicit opt-in plotting of two completed repetitions, with sample
+  counts in figures and CSVs. Included the interrupted 10:1 study in the
+  cross-ratio comparison after validation; U-Net pool 18 uses its two completed
+  runs. Generated workload and Darshan figures for all 17 completed
+  invocations and updated the presentation.
+
 ## 2026-11-16 — Two MiB stripe experiment preset
 
 - Set the next throttled study to 2:1 (45/22.5 MiB/s) with 2 MiB chunks.

@@ -1,0 +1,13 @@
+metric,pool,n_runs,mean,stddev,unit
+end_to_end_samples_s,14,3,45.27324375276443,0.009247684600307822,samples/s (full run)
+end_to_end_samples_s,16,3,20.569672774337842,0.0033508871119881877,samples/s (full run)
+end_to_end_samples_s,18,3,16.09548703435153,0.00022809238450904808,samples/s (full run)
+training_input_MiB_s,14,3,128.9384074356948,0.13839041961330484,MiB/s (DLIO native summary)
+training_input_MiB_s,16,3,115.34554107397416,0.1845288335034048,MiB/s (DLIO native summary)
+training_input_MiB_s,18,3,114.46435590862279,0.010475503328227422,MiB/s (DLIO native summary)
+checkpoint_rank0_MiB_s_no_fsync,14,3,36.623733511358296,0.8872661033212763,MiB/s
+checkpoint_rank0_MiB_s_no_fsync,16,3,35.190095809739226,1.0519846552214867,MiB/s
+checkpoint_rank0_MiB_s_no_fsync,18,3,36.00509826242696,1.4710010252960095,MiB/s
+whole_run_minutes,14,3,15.078810994444444,0.0030796921187358564,min
+whole_run_minutes,16,3,33.18801841111111,0.0054068914783017485,min
+whole_run_minutes,18,3,42.413545194444445,0.0006010498376283253,min

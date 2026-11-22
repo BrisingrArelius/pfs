@@ -1,0 +1,13 @@
+metric,pool,n_runs,mean,stddev,unit
+end_to_end_samples_s,14,3,1.6394795102392759,0.0005030282731237684,samples/s (full run)
+end_to_end_samples_s,16,3,0.4854290259480901,0.0001252760582528644,samples/s (full run)
+end_to_end_samples_s,18,2,0.4856235362729976,0.0007228136812829605,samples/s (full run)
+training_input_MiB_s,14,3,243.88172591949743,0.08141774951928019,MiB/s (inferred for U-Net)
+training_input_MiB_s,16,3,69.0970579323172,0.01738587592901394,MiB/s (inferred for U-Net)
+training_input_MiB_s,18,2,69.12574329348405,0.10271104877357908,MiB/s (inferred for U-Net)
+checkpoint_rank0_MiB_s_no_fsync,14,3,36.89481440045396,0.38898601420973655,MiB/s
+checkpoint_rank0_MiB_s_no_fsync,16,3,37.00708954188671,1.556840177835648,MiB/s
+checkpoint_rank0_MiB_s_no_fsync,18,2,35.412568265465765,0.12108092731138058,MiB/s
+whole_run_minutes,14,3,8.13266288888889,0.002494939367407592,min
+whole_run_minutes,16,3,27.467113033333334,0.007088869631114933,min
+whole_run_minutes,18,2,27.456140625000003,0.04086637610542683,min

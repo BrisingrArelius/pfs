@@ -43,8 +43,8 @@ def write_csv(path, rows):
 
 
 def mean_sd(values):
-    if len(values) != 3:
-        raise ValueError(f"Expected three independent runs, found {len(values)}")
+    if len(values) not in (2, 3):
+        raise ValueError(f"Expected two or three independent runs, found {len(values)}")
     return statistics.mean(values), statistics.stdev(values)
 
 
@@ -65,7 +65,7 @@ def validate_rates(directories, require_configured):
     return actual
 
 
-def parse_sweep(root, workload):
+def parse_sweep(root, workload, allow_partial=False):
     profile = WORKLOADS[workload]
     condition = json.loads((root / "condition.json").read_text())
     pool = condition["pool"]
@@ -73,8 +73,9 @@ def parse_sweep(root, workload):
             or set(condition["fast"]) != set(FAST[pool])):
         raise ValueError(f"Wrong workload or SSD condition: {root}")
     metrics = read_csv(root / "metrics.csv")
-    if len(metrics) != 24:
-        raise ValueError(f"Expected 24 runner metrics (3 runs × 8), got {len(metrics)}: {root}")
+    repetitions = sorted({int(row["repetition"]) for row in metrics})
+    if repetitions not in ([[1, 2], [1, 2, 3]] if allow_partial else [[1, 2, 3]]) or len(metrics) != 8 * len(repetitions):
+        raise ValueError(f"Incomplete or unexpected runner metrics: {root}")
     indexed = {}
     for row in metrics:
         key = (int(row["repetition"]), row["phase"], row["epoch"])
@@ -82,7 +83,7 @@ def parse_sweep(root, workload):
             raise ValueError(f"Duplicate or wrong-pool metric: {root}: {key}")
         indexed[key] = row
     runs, epochs, checkpoints, loading = [], [], [], []
-    for repetition in (1, 2, 3):
+    for repetition in repetitions:
         directory = root / f"rep{repetition}-pool{pool}"
         config = yaml.safe_load((directory / ".hydra/config.yaml").read_text())["workload"]
         summary = json.loads((directory / "summary.json").read_text())
@@ -196,17 +197,17 @@ def plot_summary(workload, pools, groups, output, rates):
             ax.errorbar(row["mean"], position, xerr=row["stddev"], fmt="none",
                         color="#243447", capsize=4)
             precision = 4 if metric == "end_to_end_samples_s" and row["stddev"] < .005 else 2
-            ax.text(row["mean"] - ceiling * .015, position,
-                    f"{row['mean']:.{precision}f} ± {row['stddev']:.{precision}f}", ha="right", va="center",
+            ax.text(row["mean"] + ceiling * .015, position,
+                    f"{row['mean']:.{precision}f} ± {row['stddev']:.{precision}f}", ha="left", va="center",
                     fontsize=8.5, bbox={"facecolor": "white", "alpha": .88, "edgecolor": "none"})
-        ax.set_yticks(range(len(pools)), [label(pool) for pool in pools])
+        ax.set_yticks(range(len(pools)), [f"{label(pool)} (n={records[pool]['n_runs']})" for pool in pools])
         ax.invert_yaxis()
         ax.set_xlim(0, ceiling)
         ax.set_xlabel(unit)
         ax.set_title(title, fontweight="bold")
         ax.spines[["top", "right"]].set_visible(False)
     fig.suptitle(f"{workload}: SSD mix · fast {rates[0]:g} / slow {rates[1]:g} MiB/s"
-                 " · mean ± SD (3 runs)", fontweight="bold")
+                 " · mean ± SD", fontweight="bold")
     fig.text(.5, .02, "End-to-end rate is derived from processed sample count and DLIO start/end timestamps;\n"
              "includes all epochs, checkpointing and overhead within those timestamps, not dataset staging or cache preparation.",
              ha="center", fontsize=8)
@@ -216,7 +217,8 @@ def plot_summary(workload, pools, groups, output, rates):
 def plot_epochs(workload, pools, rows, field, ylabel, title, filename, output, inferred=False):
     fig, ax = plt.subplots(figsize=(8.3, 4.5))
     for pool in pools:
-        for repetition in (1, 2, 3):
+        repetitions = sorted({row["repetition"] for row in rows if row["pool"] == pool})
+        for repetition in repetitions:
             values = [next(row[field] for row in rows if row["pool"] == pool
                            and row["repetition"] == repetition and row["epoch"] == epoch)
                       for epoch in EPOCHS]
@@ -229,7 +231,7 @@ def plot_epochs(workload, pools, rows, field, ylabel, title, filename, output, i
                             else (math.nan, math.nan)
                                for epoch in EPOCHS))
         ax.plot(EPOCHS, means, "o:" if inferred else "o-",
-                color=COLORS[pool], linewidth=2, label=label(pool))
+                 color=COLORS[pool], linewidth=2, label=f"{label(pool)} (n={len(repetitions)})")
         measured = [(epoch, mean, error) for epoch, mean, error in zip(EPOCHS, means, errors)
                     if math.isfinite(mean)]
         if measured:
@@ -254,8 +256,8 @@ def plot_checkpoints(workload, pools, rows, output):
                       if row["pool"] == pool and row["epoch"] == epoch]
             avg, sd = mean_sd(values)
             ax.errorbar(epoch + offset, avg, yerr=sd, fmt="o", markersize=7,
-                        capsize=4, color=COLORS[pool], label=label(pool) if epoch == 2 else None)
-            ax.scatter([epoch + offset + (i-1)*.03 for i in range(3)], values,
+                        capsize=4, color=COLORS[pool], label=f"{label(pool)} (n={len(values)})" if epoch == 2 else None)
+            ax.scatter([epoch + offset + (i-(len(values)-1)/2)*.03 for i in range(len(values))], values,
                        color=COLORS[pool], s=15, alpha=.6)
     ax.set_xticks((2, 4), ("After epoch 2", "After epoch 4"))
     style(ax, "Checkpoint write throughput (MiB/s, rank 0; no fsync)")
@@ -267,10 +269,9 @@ def plot_checkpoints(workload, pools, rows, output):
 def plot_runs(workload, pools, rows, output):
     fig, ax = plt.subplots(figsize=(8.3, 4.5))
     for pool in pools:
-        values = [next(row["end_to_end_samples_s"] for row in rows
-                       if row["pool"] == pool and row["repetition"] == repetition)
-                  for repetition in (1, 2, 3)]
-        ax.plot((1, 2, 3), values, "o-", linewidth=2, color=COLORS[pool], label=label(pool))
+        selected = sorted((row for row in rows if row["pool"] == pool), key=lambda row: row["repetition"])
+        ax.plot([row["repetition"] for row in selected], [row["end_to_end_samples_s"] for row in selected],
+                "o-", linewidth=2, color=COLORS[pool], label=f"{label(pool)} (n={len(selected)})")
     ax.set_xticks((1, 2, 3))
     ax.set_xlabel("Repetition")
     style(ax, "End-to-end throughput (samples/s; full run including checkpoints)")
@@ -287,12 +288,13 @@ def main():
     choice.add_argument("--cosmoflow", action="store_const", dest="workload", const="cosmoflow")
     parser.add_argument("run_directories", type=Path, nargs="+", help="Completed runs-pool14-... etc. directories")
     parser.add_argument("--output", type=Path, help=f"Default: results/workloads/plots/dlio/{RESULTS_SUBDIR}/WORKLOAD")
+    parser.add_argument("--allow-partial", action="store_true", help="Accept two completed repetitions per pool")
     args = parser.parse_args()
     rates = validate_rates(args.run_directories, require_configured=args.output is None)
     all_runs, all_epochs, all_checkpoints, all_loading = [], [], [], []
     pools = set()
     for directory in args.run_directories:
-        pool, runs, epochs, checkpoints, loading = parse_sweep(directory, args.workload)
+        pool, runs, epochs, checkpoints, loading = parse_sweep(directory, args.workload, args.allow_partial)
         if pool in pools:
             parser.error(f"More than one sweep for pool {pool}")
         pools.add(pool)
@@ -309,8 +311,9 @@ def main():
                          ("checkpoint_rank0_MiB_s_no_fsync", "MiB/s"),
                          ("whole_run_minutes", "min")):
         for pool in pools:
-            avg, sd = mean_sd([row[metric] for row in all_runs if row["pool"] == pool])
-            groups.append({"metric": metric, "pool": pool, "n_runs": 3,
+            values = [row[metric] for row in all_runs if row["pool"] == pool]
+            avg, sd = mean_sd(values)
+            groups.append({"metric": metric, "pool": pool, "n_runs": len(values),
                            "mean": avg, "stddev": sd, "unit": unit})
     write_csv(output / "comparison.csv", groups)
     write_csv(output / "comparison_runs.csv", sorted(all_runs, key=lambda row: (row["pool"], row["repetition"])))

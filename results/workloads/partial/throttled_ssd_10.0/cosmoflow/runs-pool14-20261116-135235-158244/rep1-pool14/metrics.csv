@@ -1,0 +1,9 @@
+pool,repetition,phase,epoch,duration_s,bytes_written,throughput,throughput_unit,ost_ids,raw_output
+14,1,training_input_block,1,262.33,,31.378901531370097,samples/s,"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/cosmoflow/runs-pool14-20261116-135235-158244/rep1-pool14
+14,1,training_input_block,2,150.80,,51.644185597943775,samples/s,"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/cosmoflow/runs-pool14-20261116-135235-158244/rep1-pool14
+14,1,checkpoint_save_rank0,2,2.56,100000478,37.25308105349541,MiB/s (no fsync),"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/cosmoflow/runs-pool14-20261116-135235-158244/rep1-pool14
+14,1,training_input_block,3,158.14,,52.26952321344663,samples/s,"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/cosmoflow/runs-pool14-20261116-135235-158244/rep1-pool14
+14,1,training_input_block,4,156.63,,51.62481869691959,samples/s,"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/cosmoflow/runs-pool14-20261116-135235-158244/rep1-pool14
+14,1,checkpoint_save_rank0,4,2.69,100000478,35.4527462813934,MiB/s (no fsync),"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/cosmoflow/runs-pool14-20261116-135235-158244/rep1-pool14
+14,1,training_input_block,5,158.63,,52.07536857524444,samples/s,"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/cosmoflow/runs-pool14-20261116-135235-158244/rep1-pool14
+14,1,training_summary,,,,128.93443720906208,MiB/s (DLIO mean),"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/cosmoflow/runs-pool14-20261116-135235-158244/rep1-pool14

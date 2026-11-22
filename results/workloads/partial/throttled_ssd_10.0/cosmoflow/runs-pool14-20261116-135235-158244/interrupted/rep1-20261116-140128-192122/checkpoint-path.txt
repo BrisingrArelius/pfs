@@ -1,0 +1,1 @@
+/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/cosmoflow/pool14/checkpoints/runs-pool14-20261116-135235-158244-rep1-interrupted-rep1-20261116-140128-192122

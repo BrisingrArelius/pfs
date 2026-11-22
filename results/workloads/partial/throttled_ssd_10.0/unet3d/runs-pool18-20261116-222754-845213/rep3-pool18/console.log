@@ -1,0 +1,171 @@
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852751.924270   78272 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852751.924271   78273 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852751.924272   78274 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852751.924270   78275 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852751.924267   78276 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852751.924272   78277 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852751.924271   78278 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852751.924271   78279 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852754.029645   78272 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852754.029648   78273 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852754.029648   78274 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852754.029643   78275 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852754.029645   78276 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852754.029645   78277 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852754.029644   78278 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+I0000 00:00:1794852754.029648   78279 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+[INFO] 2026-11-16T23:42:36.812931 Profiling DLIO /home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18/trace-0-of-8.pfw [/home/pfs/.local/lib/python3.10/site-packages/dlio_benchmark/utils/config.py:193]
+[INFO] 2026-11-16T23:42:36.813200 Running DLIO with 8 process(es) [/home/pfs/.local/lib/python3.10/site-packages/dlio_benchmark/main.py:97]
+[INFO] Total amount of data each host will consume is 2.867181960493326 GB; each host has [np.float64(62.44810485839844), np.float64(62.44810485839844), np.float64(62.44810485839844), np.float64(62.44810485839844), np.float64(62.44810485839844), np.float64(62.44810485839844), np.float64(62.44810485839844), np.float64(62.44810485839844)] GB memory [/home/pfs/.local/lib/python3.10/site-packages/dlio_benchmark/utils/statscounter.py:121]
+[WARNING] The amount of dataset is smaller than the host memory; data might be cached after the first epoch. Increase the size of dataset to eliminate the caching effect!!! [/home/pfs/.local/lib/python3.10/site-packages/dlio_benchmark/utils/statscounter.py:125]
+[INFO] 2026-11-16T23:42:36.836929 Profiling Started with darshan [/home/pfs/.local/lib/python3.10/site-packages/dlio_benchmark/main.py:167]
+[INFO] Discovered custom checkpointing mechanism SeededPyTorchCheckpointing [/home/pfs/.local/lib/python3.10/site-packages/dlio_benchmark/utils/config.py:296]
+[INFO] 2026-11-16T23:42:36.981880 Running DLIO with custom checkpointing mechanism class SeededPyTorchCheckpointing [/home/pfs/.local/lib/python3.10/site-packages/dlio_benchmark/checkpointing/checkpointing_factory.py:34]
+[INFO] 2026-11-16T23:42:38.510617 Max steps per epoch: 5 = 1 * 168 / 4 / 8 (samples per file * num files / batch size / comm size) [/home/pfs/.local/lib/python3.10/site-packages/dlio_benchmark/main.py:317]
+[INFO] total sample: train 14028 eval 0 [/home/pfs/.local/lib/python3.10/site-packages/dlio_benchmark/utils/config.py:416]
+[INFO] 2026-11-16T23:42:38.571459 Starting epoch 1: 5 steps expected [/home/pfs/.local/lib/python3.10/site-packages/dlio_benchmark/utils/statscounter.py:192]
+[INFO] 2026-11-16T23:42:38.571657 Starting block 1 [/home/pfs/.local/lib/python3.10/site-packages/dlio_benchmark/utils/statscounter.py:264]
+DEBUG: Attributes in self.args: {'comm_size': 8, 'my_rank': 5, 'framework': <FrameworkType.PYTORCH: 'pytorch'>, 'model': 'unet3d', 'record_length': 146600628, 'record_length_stdev': 68341808, 'record_length_resize': 2097152, 'num_files_train': 168, 'num_samples_per_file': 1, 'data_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/dataset', 'format': <FormatType.NPZ: 'npz'>, 'data_loader': <DataLoaderType.PYTORCH: 'pytorch'>, 'read_threads': 4, 'batch_size': 4, 'prefetch_size': 2, 'file_shuffle': 'seed', 'sample_shuffle': <Shuffle.SEED: 'seed'>, 'epochs': 5, 'computation_time': 0, 'checkpoint_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/checkpoints/runs-pool18-20261116-222754-845213-rep3', 'checkpoint_after_epoch': 2, 'epochs_between_checkpoints': 2, 'checkpoint_type': <CheckpointLocationType.ALL_RANKS: 'all_ranks'>, 'checkpoint_mechanism_classname': 'normal.run_unet3d_pools.SeededPyTorchCheckpointing', 'model_size': 499153191, 'num_layers': 0, 'layer_parameters': [], 'output_folder': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18', 'logfile_path': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18/dlio.log', 'generate_data': False, 'generate_only': False, 'do_checkpoint': True, 'do_profiling': True, 'profiler': <Profiler.DARSHAN: 'darshan'>}
+DEBUG: Attributes in self.args: {'comm_size': 8, 'my_rank': 3, 'framework': <FrameworkType.PYTORCH: 'pytorch'>, 'model': 'unet3d', 'record_length': 146600628, 'record_length_stdev': 68341808, 'record_length_resize': 2097152, 'num_files_train': 168, 'num_samples_per_file': 1, 'data_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/dataset', 'format': <FormatType.NPZ: 'npz'>, 'data_loader': <DataLoaderType.PYTORCH: 'pytorch'>, 'read_threads': 4, 'batch_size': 4, 'prefetch_size': 2, 'file_shuffle': 'seed', 'sample_shuffle': <Shuffle.SEED: 'seed'>, 'epochs': 5, 'computation_time': 0, 'checkpoint_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/checkpoints/runs-pool18-20261116-222754-845213-rep3', 'checkpoint_after_epoch': 2, 'epochs_between_checkpoints': 2, 'checkpoint_type': <CheckpointLocationType.ALL_RANKS: 'all_ranks'>, 'checkpoint_mechanism_classname': 'normal.run_unet3d_pools.SeededPyTorchCheckpointing', 'model_size': 499153191, 'num_layers': 0, 'layer_parameters': [], 'output_folder': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18', 'logfile_path': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18/dlio.log', 'generate_data': False, 'generate_only': False, 'do_checkpoint': True, 'do_profiling': True, 'profiler': <Profiler.DARSHAN: 'darshan'>}
+DEBUG: Attributes in self.args: {'comm_size': 8, 'my_rank': 2, 'framework': <FrameworkType.PYTORCH: 'pytorch'>, 'model': 'unet3d', 'record_length': 146600628, 'record_length_stdev': 68341808, 'record_length_resize': 2097152, 'num_files_train': 168, 'num_samples_per_file': 1, 'data_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/dataset', 'format': <FormatType.NPZ: 'npz'>, 'data_loader': <DataLoaderType.PYTORCH: 'pytorch'>, 'read_threads': 4, 'batch_size': 4, 'prefetch_size': 2, 'file_shuffle': 'seed', 'sample_shuffle': <Shuffle.SEED: 'seed'>, 'epochs': 5, 'computation_time': 0, 'checkpoint_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/checkpoints/runs-pool18-20261116-222754-845213-rep3', 'checkpoint_after_epoch': 2, 'epochs_between_checkpoints': 2, 'checkpoint_type': <CheckpointLocationType.ALL_RANKS: 'all_ranks'>, 'checkpoint_mechanism_classname': 'normal.run_unet3d_pools.SeededPyTorchCheckpointing', 'model_size': 499153191, 'num_layers': 0, 'layer_parameters': [], 'output_folder': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18', 'logfile_path': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18/dlio.log', 'generate_data': False, 'generate_only': False, 'do_checkpoint': True, 'do_profiling': True, 'profiler': <Profiler.DARSHAN: 'darshan'>}
+DEBUG: Attributes in self.args: {'comm_size': 8, 'my_rank': 1, 'framework': <FrameworkType.PYTORCH: 'pytorch'>, 'model': 'unet3d', 'record_length': 146600628, 'record_length_stdev': 68341808, 'record_length_resize': 2097152, 'num_files_train': 168, 'num_samples_per_file': 1, 'data_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/dataset', 'format': <FormatType.NPZ: 'npz'>, 'data_loader': <DataLoaderType.PYTORCH: 'pytorch'>, 'read_threads': 4, 'batch_size': 4, 'prefetch_size': 2, 'file_shuffle': 'seed', 'sample_shuffle': <Shuffle.SEED: 'seed'>, 'epochs': 5, 'computation_time': 0, 'checkpoint_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/checkpoints/runs-pool18-20261116-222754-845213-rep3', 'checkpoint_after_epoch': 2, 'epochs_between_checkpoints': 2, 'checkpoint_type': <CheckpointLocationType.ALL_RANKS: 'all_ranks'>, 'checkpoint_mechanism_classname': 'normal.run_unet3d_pools.SeededPyTorchCheckpointing', 'model_size': 499153191, 'num_layers': 0, 'layer_parameters': [], 'output_folder': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18', 'logfile_path': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18/dlio.log', 'generate_data': False, 'generate_only': False, 'do_checkpoint': True, 'do_profiling': True, 'profiler': <Profiler.DARSHAN: 'darshan'>}
+DEBUG: Attributes in self.args: {'comm_size': 8, 'my_rank': 6, 'framework': <FrameworkType.PYTORCH: 'pytorch'>, 'model': 'unet3d', 'record_length': 146600628, 'record_length_stdev': 68341808, 'record_length_resize': 2097152, 'num_files_train': 168, 'num_samples_per_file': 1, 'data_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/dataset', 'format': <FormatType.NPZ: 'npz'>, 'data_loader': <DataLoaderType.PYTORCH: 'pytorch'>, 'read_threads': 4, 'batch_size': 4, 'prefetch_size': 2, 'file_shuffle': 'seed', 'sample_shuffle': <Shuffle.SEED: 'seed'>, 'epochs': 5, 'computation_time': 0, 'checkpoint_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/checkpoints/runs-pool18-20261116-222754-845213-rep3', 'checkpoint_after_epoch': 2, 'epochs_between_checkpoints': 2, 'checkpoint_type': <CheckpointLocationType.ALL_RANKS: 'all_ranks'>, 'checkpoint_mechanism_classname': 'normal.run_unet3d_pools.SeededPyTorchCheckpointing', 'model_size': 499153191, 'num_layers': 0, 'layer_parameters': [], 'output_folder': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18', 'logfile_path': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18/dlio.log', 'generate_data': False, 'generate_only': False, 'do_checkpoint': True, 'do_profiling': True, 'profiler': <Profiler.DARSHAN: 'darshan'>}
+DEBUG: Attributes in self.args: {'comm_size': 8, 'my_rank': 0, 'framework': <FrameworkType.PYTORCH: 'pytorch'>, 'model': 'unet3d', 'record_length': 146600628, 'record_length_stdev': 68341808, 'record_length_resize': 2097152, 'num_files_train': 168, 'num_samples_per_file': 1, 'data_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/dataset', 'format': <FormatType.NPZ: 'npz'>, 'data_loader': <DataLoaderType.PYTORCH: 'pytorch'>, 'read_threads': 4, 'batch_size': 4, 'prefetch_size': 2, 'file_shuffle': 'seed', 'sample_shuffle': <Shuffle.SEED: 'seed'>, 'epochs': 5, 'computation_time': 0, 'checkpoint_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/checkpoints/runs-pool18-20261116-222754-845213-rep3', 'checkpoint_after_epoch': 2, 'epochs_between_checkpoints': 2, 'checkpoint_type': <CheckpointLocationType.ALL_RANKS: 'all_ranks'>, 'checkpoint_mechanism_classname': 'normal.run_unet3d_pools.SeededPyTorchCheckpointing', 'model_size': 499153191, 'num_layers': 0, 'layer_parameters': [], 'output_folder': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18', 'logfile_path': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18/dlio.log', 'generate_data': False, 'generate_only': False, 'do_checkpoint': True, 'do_profiling': True, 'profiler': <Profiler.DARSHAN: 'darshan'>}
+DEBUG: Attributes in self.args: {'comm_size': 8, 'my_rank': 4, 'framework': <FrameworkType.PYTORCH: 'pytorch'>, 'model': 'unet3d', 'record_length': 146600628, 'record_length_stdev': 68341808, 'record_length_resize': 2097152, 'num_files_train': 168, 'num_samples_per_file': 1, 'data_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/dataset', 'format': <FormatType.NPZ: 'npz'>, 'data_loader': <DataLoaderType.PYTORCH: 'pytorch'>, 'read_threads': 4, 'batch_size': 4, 'prefetch_size': 2, 'file_shuffle': 'seed', 'sample_shuffle': <Shuffle.SEED: 'seed'>, 'epochs': 5, 'computation_time': 0, 'checkpoint_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/checkpoints/runs-pool18-20261116-222754-845213-rep3', 'checkpoint_after_epoch': 2, 'epochs_between_checkpoints': 2, 'checkpoint_type': <CheckpointLocationType.ALL_RANKS: 'all_ranks'>, 'checkpoint_mechanism_classname': 'normal.run_unet3d_pools.SeededPyTorchCheckpointing', 'model_size': 499153191, 'num_layers': 0, 'layer_parameters': [], 'output_folder': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18', 'logfile_path': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18/dlio.log', 'generate_data': False, 'generate_only': False, 'do_checkpoint': True, 'do_profiling': True, 'profiler': <Profiler.DARSHAN: 'darshan'>}
+DEBUG: Attributes in self.args: {'comm_size': 8, 'my_rank': 7, 'framework': <FrameworkType.PYTORCH: 'pytorch'>, 'model': 'unet3d', 'record_length': 146600628, 'record_length_stdev': 68341808, 'record_length_resize': 2097152, 'num_files_train': 168, 'num_samples_per_file': 1, 'data_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/dataset', 'format': <FormatType.NPZ: 'npz'>, 'data_loader': <DataLoaderType.PYTORCH: 'pytorch'>, 'read_threads': 4, 'batch_size': 4, 'prefetch_size': 2, 'file_shuffle': 'seed', 'sample_shuffle': <Shuffle.SEED: 'seed'>, 'epochs': 5, 'computation_time': 0, 'checkpoint_folder': '/mnt/beegfs/pfs/tejas/dlio/throttled_ssd/unet3d/pool18/checkpoints/runs-pool18-20261116-222754-845213-rep3', 'checkpoint_after_epoch': 2, 'epochs_between_checkpoints': 2, 'checkpoint_type': <CheckpointLocationType.ALL_RANKS: 'all_ranks'>, 'checkpoint_mechanism_classname': 'normal.run_unet3d_pools.SeededPyTorchCheckpointing', 'model_size': 499153191, 'num_layers': 0, 'layer_parameters': [], 'output_folder': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18', 'logfile_path': '/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool18-20261116-222754-845213/rep3-pool18/dlio.log', 'generate_data': False, 'generate_only': False, 'do_checkpoint': True, 'do_profiling': True, 'profiler': <Profiler.DARSHAN: 'darshan'>}
+Exception ignored in atexit callback: <function _MultiProcessingDataLoaderIter._clean_up_worker at 0x7faef0e6bc70>
+Traceback (most recent call last):
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/dataloader.py", line 1598, in _clean_up_worker
+Exception ignored in atexit callback: <function _MultiProcessingDataLoaderIter._clean_up_worker at 0x7f5d99c53c70>
+Traceback (most recent call last):
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/dataloader.py", line 1598, in _clean_up_worker
+Exception ignored in atexit callback: <function _MultiProcessingDataLoaderIter._clean_up_worker at 0x7f668eebfc70>
+Traceback (most recent call last):
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/dataloader.py", line 1598, in _clean_up_worker
+Exception ignored in atexit callback: <function _MultiProcessingDataLoaderIter._clean_up_worker at 0x7fcb43ecfc70>
+Traceback (most recent call last):
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/dataloader.py", line 1598, in _clean_up_worker
+    w.join(timeout=_utils.MP_STATUS_CHECK_INTERVAL)
+  File "/usr/lib/python3.10/multiprocessing/process.py", line 149, in join
+    w.join(timeout=_utils.MP_STATUS_CHECK_INTERVAL)
+  File "/usr/lib/python3.10/multiprocessing/process.py", line 149, in join
+    res = self._popen.wait(timeout)
+  File "/usr/lib/python3.10/multiprocessing/popen_fork.py", line 40, in wait
+    res = self._popen.wait(timeout)
+  File "/usr/lib/python3.10/multiprocessing/popen_fork.py", line 40, in wait
+    w.join(timeout=_utils.MP_STATUS_CHECK_INTERVAL)
+  File "/usr/lib/python3.10/multiprocessing/process.py", line 149, in join
+    if not wait([self.sentinel], timeout):
+  File "/usr/lib/python3.10/multiprocessing/connection.py", line 931, in wait
+    if not wait([self.sentinel], timeout):
+  File "/usr/lib/python3.10/multiprocessing/connection.py", line 931, in wait
+    res = self._popen.wait(timeout)
+  File "/usr/lib/python3.10/multiprocessing/popen_fork.py", line 40, in wait
+    if not wait([self.sentinel], timeout):
+  File "/usr/lib/python3.10/multiprocessing/connection.py", line 931, in wait
+    w.join(timeout=_utils.MP_STATUS_CHECK_INTERVAL)
+  File "/usr/lib/python3.10/multiprocessing/process.py", line 149, in join
+    res = self._popen.wait(timeout)
+  File "/usr/lib/python3.10/multiprocessing/popen_fork.py", line 40, in wait
+    if not wait([self.sentinel], timeout):
+  File "/usr/lib/python3.10/multiprocessing/connection.py", line 931, in wait
+    ready = selector.select(timeout)
+  File "/usr/lib/python3.10/selectors.py", line 416, in select
+    ready = selector.select(timeout)
+  File "/usr/lib/python3.10/selectors.py", line 416, in select
+    ready = selector.select(timeout)
+  File "/usr/lib/python3.10/selectors.py", line 416, in select
+    ready = selector.select(timeout)
+  File "/usr/lib/python3.10/selectors.py", line 416, in select
+    fd_event_list = self._selector.poll(timeout)
+    fd_event_list = self._selector.poll(timeout)
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/_utils/signal_handling.py", line 73, in handler
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/_utils/signal_handling.py", line 73, in handler
+    fd_event_list = self._selector.poll(timeout)
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/_utils/signal_handling.py", line 73, in handler
+    fd_event_list = self._selector.poll(timeout)
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/_utils/signal_handling.py", line 73, in handler
+    _error_if_any_worker_fails()
+RuntimeError: DataLoader worker (pid 79050) is killed by signal: Terminated. 
+    _error_if_any_worker_fails()
+RuntimeError: DataLoader worker (pid 79267) is killed by signal: Terminated. 
+    _error_if_any_worker_fails()
+RuntimeError: DataLoader worker (pid 78647) is killed by signal: Terminated. 
+    _error_if_any_worker_fails()
+RuntimeError: DataLoader worker (pid 78607) is killed by signal: Terminated. 
+Exception ignored in atexit callback: <function _MultiProcessingDataLoaderIter._clean_up_worker at 0x7f7c0be4fc70>
+Traceback (most recent call last):
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/dataloader.py", line 1598, in _clean_up_worker
+    w.join(timeout=_utils.MP_STATUS_CHECK_INTERVAL)
+  File "/usr/lib/python3.10/multiprocessing/process.py", line 149, in join
+    res = self._popen.wait(timeout)
+  File "/usr/lib/python3.10/multiprocessing/popen_fork.py", line 40, in wait
+    if not wait([self.sentinel], timeout):
+  File "/usr/lib/python3.10/multiprocessing/connection.py", line 931, in wait
+    ready = selector.select(timeout)
+  File "/usr/lib/python3.10/selectors.py", line 416, in select
+    fd_event_list = self._selector.poll(timeout)
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/_utils/signal_handling.py", line 73, in handler
+    _error_if_any_worker_fails()
+RuntimeError: DataLoader worker (pid 78913) is killed by signal: Terminated. 
+Exception ignored in atexit callback: <function _MultiProcessingDataLoaderIter._clean_up_worker at 0x7fd571663c70>
+Traceback (most recent call last):
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/dataloader.py", line 1598, in _clean_up_worker
+Exception ignored in atexit callback: <function _MultiProcessingDataLoaderIter._clean_up_worker at 0x7efd631afc70>
+Traceback (most recent call last):
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/dataloader.py", line 1598, in _clean_up_worker
+Exception ignored in atexit callback: <function _MultiProcessingDataLoaderIter._clean_up_worker at 0x7fbdab2d3c70>
+Traceback (most recent call last):
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/dataloader.py", line 1598, in _clean_up_worker
+    w.join(timeout=_utils.MP_STATUS_CHECK_INTERVAL)
+  File "/usr/lib/python3.10/multiprocessing/process.py", line 149, in join
+    w.join(timeout=_utils.MP_STATUS_CHECK_INTERVAL)
+  File "/usr/lib/python3.10/multiprocessing/process.py", line 149, in join
+    w.join(timeout=_utils.MP_STATUS_CHECK_INTERVAL)
+  File "/usr/lib/python3.10/multiprocessing/process.py", line 149, in join
+    res = self._popen.wait(timeout)
+  File "/usr/lib/python3.10/multiprocessing/popen_fork.py", line 40, in wait
+    if not wait([self.sentinel], timeout):
+  File "/usr/lib/python3.10/multiprocessing/connection.py", line 931, in wait
+    res = self._popen.wait(timeout)
+  File "/usr/lib/python3.10/multiprocessing/popen_fork.py", line 40, in wait
+    res = self._popen.wait(timeout)
+  File "/usr/lib/python3.10/multiprocessing/popen_fork.py", line 40, in wait
+    if not wait([self.sentinel], timeout):
+    if not wait([self.sentinel], timeout):
+  File "/usr/lib/python3.10/multiprocessing/connection.py", line 931, in wait
+  File "/usr/lib/python3.10/multiprocessing/connection.py", line 931, in wait
+    ready = selector.select(timeout)
+  File "/usr/lib/python3.10/selectors.py", line 416, in select
+    ready = selector.select(timeout)
+  File "/usr/lib/python3.10/selectors.py", line 416, in select
+    ready = selector.select(timeout)
+  File "/usr/lib/python3.10/selectors.py", line 416, in select
+    fd_event_list = self._selector.poll(timeout)
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/_utils/signal_handling.py", line 73, in handler
+    fd_event_list = self._selector.poll(timeout)
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/_utils/signal_handling.py", line 73, in handler
+    _error_if_any_worker_fails()
+    fd_event_list = self._selector.poll(timeout)
+  File "/home/pfs/.local/lib/python3.10/site-packages/torch/utils/data/_utils/signal_handling.py", line 73, in handler
+RuntimeError: DataLoader worker (pid 78693) is killed by signal: Terminated. 
+    _error_if_any_worker_fails()
+    _error_if_any_worker_fails()
+RuntimeError: DataLoader worker (pid 78912) is killed by signal: Terminated. 
+RuntimeError: DataLoader worker (pid 78673) is killed by signal: Terminated. 

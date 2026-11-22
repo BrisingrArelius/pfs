@@ -1,0 +1,9 @@
+pool,repetition,phase,epoch,duration_s,bytes_written,throughput,throughput_unit,ost_ids,raw_output
+16,3,training_epoch_wall_only,1,1288.84,,,DLIO training rate unavailable,"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool16-20261116-210247-149181/rep3-pool16
+16,3,training_input_block,2,82.34,,1.9431575673865507,samples/s,"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool16-20261116-210247-149181/rep3-pool16
+16,3,checkpoint_save_rank0,2,13.51,499154332,35.23543052193326,MiB/s (no fsync),"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool16-20261116-210247-149181/rep3-pool16
+16,3,training_epoch_wall_only,3,82.33,,,DLIO training rate unavailable,"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool16-20261116-210247-149181/rep3-pool16
+16,3,training_input_block,4,82.37,,1.942444888060915,samples/s,"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool16-20261116-210247-149181/rep3-pool16
+16,3,checkpoint_save_rank0,4,13.28,499154332,35.84568270717759,MiB/s (no fsync),"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool16-20261116-210247-149181/rep3-pool16
+16,3,training_epoch_wall_only,5,82.44,,,DLIO training rate unavailable,"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool16-20261116-210247-149181/rep3-pool16
+16,3,training_summary_incomplete,,,,108.6486358884698,MiB/s (DLIO native mean; incomplete epochs),"104,205,305,306",/home/pfs/tejas/dlio/throttled_ssd_10.0/unet3d/runs-pool16-20261116-210247-149181/rep3-pool16

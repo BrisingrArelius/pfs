@@ -1,0 +1,528 @@
+{
+    "host_memory_GB": 62.44810485839844,
+    "host_cpu_count": 20,
+    "host_processor_name": "x86_64",
+    "potential_caching": 1,
+    "host_cpuinfo": {
+        "vendor_id": "GenuineIntel",
+        "cpu family": "6",
+        "model": "151",
+        "model name": "12th Gen Intel(R) Core(TM) i7-12700",
+        "stepping": "2",
+        "microcode": "0x3e",
+        "cpu MHz": "2100.000",
+        "cache size": "25600 KB",
+        "physical id": "0",
+        "siblings": "20",
+        "core id": "39",
+        "cpu cores": "12",
+        "apicid": "78",
+        "initial apicid": "78",
+        "fpu": "yes",
+        "fpu_exception": "yes",
+        "cpuid level": "32",
+        "wp": "yes",
+        "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq dtes64 monitor ds_cpl vmx smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb invpcid_single ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow vnmi flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb intel_pt sha_ni xsaveopt xsavec xgetbv1 xsaves split_lock_detect avx_vnni dtherm ida arat pln pts hwp hwp_notify hwp_act_window hwp_epp hwp_pkg_req umip pku ospke waitpkg gfni vaes vpclmulqdq tme rdpid movdiri movdir64b fsrm md_clear serialize pconfig arch_lbr flush_l1d arch_capabilities ibpb_exit_to_user",
+        "vmx flags": "vnmi preemption_timer posted_intr invvpid ept_x_only ept_ad ept_1gb flexpriority apicv tsc_offset vtpr mtf vapic ept vpid unrestricted_guest vapic_reg vid ple shadow_vmcs ept_mode_based_exec tsc_scaling usr_wait_pause",
+        "bugs": "spectre_v1 spectre_v2 spec_store_bypass swapgs eibrs_pbrsb rfds bhi vmscape",
+        "bogomips": "4224.00",
+        "clflush size": "64",
+        "cache_alignment": "64",
+        "address sizes": "46 bits physical, 48 bits virtual",
+        "power management": ""
+    },
+    "host_meminfo": {
+        "MemTotal": "65481584 kB",
+        "MemFree": "59024004 kB",
+        "MemAvailable": "59675792 kB",
+        "Buffers": "44824 kB",
+        "Cached": "1184080 kB",
+        "SwapCached": "0 kB",
+        "Active": "171456 kB",
+        "Inactive": "5366264 kB",
+        "Active(anon)": "296 kB",
+        "Inactive(anon)": "4329068 kB",
+        "Active(file)": "171160 kB",
+        "Inactive(file)": "1037196 kB",
+        "Unevictable": "38904 kB",
+        "Mlocked": "38904 kB",
+        "SwapTotal": "8388604 kB",
+        "SwapFree": "8388604 kB",
+        "Dirty": "384 kB",
+        "Writeback": "0 kB",
+        "AnonPages": "4348148 kB",
+        "Mapped": "938172 kB",
+        "Shmem": "2192 kB",
+        "KReclaimable": "77412 kB",
+        "Slab": "237280 kB",
+        "SReclaimable": "77412 kB",
+        "SUnreclaim": "159868 kB",
+        "KernelStack": "14496 kB",
+        "PageTables": "37324 kB",
+        "NFS_Unstable": "0 kB",
+        "Bounce": "0 kB",
+        "WritebackTmp": "0 kB",
+        "CommitLimit": "41129396 kB",
+        "Committed_AS": "23296768 kB",
+        "VmallocTotal": "34359738367 kB",
+        "VmallocUsed": "270080 kB",
+        "VmallocChunk": "0 kB",
+        "Percpu": "19872 kB",
+        "HardwareCorrupted": "0 kB",
+        "AnonHugePages": "0 kB",
+        "ShmemHugePages": "0 kB",
+        "ShmemPmdMapped": "0 kB",
+        "FileHugePages": "0 kB",
+        "FilePmdMapped": "0 kB",
+        "HugePages_Total": "0",
+        "HugePages_Free": "0",
+        "HugePages_Rsvd": "0",
+        "HugePages_Surp": "0",
+        "Hugepagesize": "2048 kB",
+        "Hugetlb": "0 kB",
+        "DirectMap4k": "1632060 kB",
+        "DirectMap2M": "54628352 kB",
+        "DirectMap1G": "10485760 kB"
+    },
+    "1": {
+        "load": {
+            "block1": [
+                102.7376446723938,
+                0.0003306865692138672,
+                0.00017976760864257812,
+                0.00010013580322265625,
+                16.546355962753296
+            ]
+        },
+        "proc": {
+            "block1": [
+                102.73771715164185,
+                0.0004184246063232422,
+                0.00022840499877929688,
+                0.00012302398681640625,
+                16.546406030654907
+            ]
+        },
+        "throughput": {
+            "block1": []
+        },
+        "au": {
+            "block1": []
+        },
+        "compute": {
+            "block1": [
+                0,
+                0,
+                0,
+                0,
+                0
+            ]
+        },
+        "host_meminfo": {
+            "MemTotal": "65481584 kB",
+            "MemFree": "55071160 kB",
+            "MemAvailable": "55725660 kB",
+            "Buffers": "44828 kB",
+            "Cached": "1186784 kB",
+            "SwapCached": "0 kB",
+            "Active": "171496 kB",
+            "Inactive": "9311956 kB",
+            "Active(anon)": "296 kB",
+            "Inactive(anon)": "8272088 kB",
+            "Active(file)": "171200 kB",
+            "Inactive(file)": "1039868 kB",
+            "Unevictable": "38904 kB",
+            "Mlocked": "38904 kB",
+            "SwapTotal": "8388604 kB",
+            "SwapFree": "8388604 kB",
+            "Dirty": "28 kB",
+            "Writeback": "0 kB",
+            "AnonPages": "8290936 kB",
+            "Mapped": "940468 kB",
+            "Shmem": "2192 kB",
+            "KReclaimable": "77412 kB",
+            "Slab": "237256 kB",
+            "SReclaimable": "77412 kB",
+            "SUnreclaim": "159844 kB",
+            "KernelStack": "14496 kB",
+            "PageTables": "44212 kB",
+            "NFS_Unstable": "0 kB",
+            "Bounce": "0 kB",
+            "WritebackTmp": "0 kB",
+            "CommitLimit": "41129396 kB",
+            "Committed_AS": "27247652 kB",
+            "VmallocTotal": "34359738367 kB",
+            "VmallocUsed": "270080 kB",
+            "VmallocChunk": "0 kB",
+            "Percpu": "19872 kB",
+            "HardwareCorrupted": "0 kB",
+            "AnonHugePages": "0 kB",
+            "ShmemHugePages": "0 kB",
+            "ShmemPmdMapped": "0 kB",
+            "FileHugePages": "0 kB",
+            "FilePmdMapped": "0 kB",
+            "HugePages_Total": "0",
+            "HugePages_Free": "0",
+            "HugePages_Rsvd": "0",
+            "HugePages_Surp": "0",
+            "Hugepagesize": "2048 kB",
+            "Hugetlb": "0 kB",
+            "DirectMap4k": "1632060 kB",
+            "DirectMap2M": "54628352 kB",
+            "DirectMap1G": "10485760 kB"
+        }
+    },
+    "2": {
+        "load": {
+            "block1": [
+                64.80597114562988,
+                0.00019097328186035156,
+                0.0011868476867675781,
+                9.584426879882812e-05,
+                10.646524667739868
+            ]
+        },
+        "proc": {
+            "block1": [
+                64.80602312088013,
+                0.0002372264862060547,
+                0.0012302398681640625,
+                0.0001220703125,
+                10.646578788757324
+            ]
+        },
+        "throughput": {
+            "block1": 0.24289292887082836
+        },
+        "au": {
+            "block1": 0.0
+        },
+        "compute": {
+            "block1": [
+                0,
+                0,
+                0,
+                0,
+                0
+            ]
+        },
+        "host_meminfo": {
+            "MemTotal": "65481584 kB",
+            "MemFree": "52097516 kB",
+            "MemAvailable": "52773748 kB",
+            "Buffers": "46448 kB",
+            "Cached": "1526684 kB",
+            "SwapCached": "0 kB",
+            "Active": "173464 kB",
+            "Inactive": "11567416 kB",
+            "Active(anon)": "300 kB",
+            "Inactive(anon)": "10508228 kB",
+            "Active(file)": "173164 kB",
+            "Inactive(file)": "1059188 kB",
+            "Unevictable": "38904 kB",
+            "Mlocked": "38904 kB",
+            "SwapTotal": "8388604 kB",
+            "SwapFree": "8388604 kB",
+            "Dirty": "232 kB",
+            "Writeback": "0 kB",
+            "AnonPages": "10206808 kB",
+            "Mapped": "1788788 kB",
+            "Shmem": "322432 kB",
+            "KReclaimable": "78308 kB",
+            "Slab": "282960 kB",
+            "SReclaimable": "78308 kB",
+            "SUnreclaim": "204652 kB",
+            "KernelStack": "12224 kB",
+            "PageTables": "133480 kB",
+            "NFS_Unstable": "0 kB",
+            "Bounce": "0 kB",
+            "WritebackTmp": "0 kB",
+            "CommitLimit": "41129396 kB",
+            "Committed_AS": "117725616 kB",
+            "VmallocTotal": "34359738367 kB",
+            "VmallocUsed": "273520 kB",
+            "VmallocChunk": "0 kB",
+            "Percpu": "19872 kB",
+            "HardwareCorrupted": "0 kB",
+            "AnonHugePages": "0 kB",
+            "ShmemHugePages": "0 kB",
+            "ShmemPmdMapped": "0 kB",
+            "FileHugePages": "0 kB",
+            "FilePmdMapped": "0 kB",
+            "HugePages_Total": "0",
+            "HugePages_Free": "0",
+            "HugePages_Rsvd": "0",
+            "HugePages_Surp": "0",
+            "Hugepagesize": "2048 kB",
+            "Hugetlb": "0 kB",
+            "DirectMap4k": "1683260 kB",
+            "DirectMap2M": "54577152 kB",
+            "DirectMap1G": "10485760 kB"
+        }
+    },
+    "3": {
+        "load": {
+            "block1": [
+                64.68117880821228,
+                0.00021910667419433594,
+                0.0001914501190185547,
+                0.00011944770812988281,
+                10.457294464111328
+            ]
+        },
+        "proc": {
+            "block1": [
+                64.68124556541443,
+                0.0002779960632324219,
+                0.00024580955505371094,
+                0.0001556873321533203,
+                10.457343339920044
+            ]
+        },
+        "throughput": {
+            "block1": []
+        },
+        "au": {
+            "block1": []
+        },
+        "compute": {
+            "block1": [
+                0,
+                0,
+                0,
+                0,
+                0
+            ]
+        },
+        "host_meminfo": {
+            "MemTotal": "65481584 kB",
+            "MemFree": "52102732 kB",
+            "MemAvailable": "52781568 kB",
+            "Buffers": "46760 kB",
+            "Cached": "1528684 kB",
+            "SwapCached": "0 kB",
+            "Active": "173884 kB",
+            "Inactive": "11586680 kB",
+            "Active(anon)": "300 kB",
+            "Inactive(anon)": "10525500 kB",
+            "Active(file)": "173584 kB",
+            "Inactive(file)": "1061180 kB",
+            "Unevictable": "38904 kB",
+            "Mlocked": "38904 kB",
+            "SwapTotal": "8388604 kB",
+            "SwapFree": "8388604 kB",
+            "Dirty": "8 kB",
+            "Writeback": "0 kB",
+            "AnonPages": "10224100 kB",
+            "Mapped": "1788960 kB",
+            "Shmem": "322320 kB",
+            "KReclaimable": "78692 kB",
+            "Slab": "281980 kB",
+            "SReclaimable": "78692 kB",
+            "SUnreclaim": "203288 kB",
+            "KernelStack": "12320 kB",
+            "PageTables": "133324 kB",
+            "NFS_Unstable": "0 kB",
+            "Bounce": "0 kB",
+            "WritebackTmp": "0 kB",
+            "CommitLimit": "41129396 kB",
+            "Committed_AS": "117731684 kB",
+            "VmallocTotal": "34359738367 kB",
+            "VmallocUsed": "273680 kB",
+            "VmallocChunk": "0 kB",
+            "Percpu": "19872 kB",
+            "HardwareCorrupted": "0 kB",
+            "AnonHugePages": "0 kB",
+            "ShmemHugePages": "0 kB",
+            "ShmemPmdMapped": "0 kB",
+            "FileHugePages": "0 kB",
+            "FilePmdMapped": "0 kB",
+            "HugePages_Total": "0",
+            "HugePages_Free": "0",
+            "HugePages_Rsvd": "0",
+            "HugePages_Surp": "0",
+            "Hugepagesize": "2048 kB",
+            "Hugetlb": "0 kB",
+            "DirectMap4k": "1683260 kB",
+            "DirectMap2M": "54577152 kB",
+            "DirectMap1G": "10485760 kB"
+        }
+    },
+    "4": {
+        "load": {
+            "block1": [
+                64.11010193824768,
+                0.00019550323486328125,
+                0.0001556873321533203,
+                0.00013589859008789062,
+                11.246665477752686
+            ]
+        },
+        "proc": {
+            "block1": [
+                64.11015510559082,
+                0.0002410411834716797,
+                0.00019931793212890625,
+                0.00017690658569335938,
+                11.246715068817139
+            ]
+        },
+        "throughput": {
+            "block1": 0.24261160784175173
+        },
+        "au": {
+            "block1": 0.0
+        },
+        "compute": {
+            "block1": [
+                0,
+                0,
+                0,
+                0,
+                0
+            ]
+        },
+        "host_meminfo": {
+            "MemTotal": "65481584 kB",
+            "MemFree": "52087644 kB",
+            "MemAvailable": "52767080 kB",
+            "Buffers": "46892 kB",
+            "Cached": "1529156 kB",
+            "SwapCached": "0 kB",
+            "Active": "174040 kB",
+            "Inactive": "11588304 kB",
+            "Active(anon)": "292 kB",
+            "Inactive(anon)": "10526768 kB",
+            "Active(file)": "173748 kB",
+            "Inactive(file)": "1061536 kB",
+            "Unevictable": "38904 kB",
+            "Mlocked": "38904 kB",
+            "SwapTotal": "8388604 kB",
+            "SwapFree": "8388604 kB",
+            "Dirty": "252 kB",
+            "Writeback": "0 kB",
+            "AnonPages": "10225712 kB",
+            "Mapped": "1789020 kB",
+            "Shmem": "322420 kB",
+            "KReclaimable": "78852 kB",
+            "Slab": "283184 kB",
+            "SReclaimable": "78852 kB",
+            "SUnreclaim": "204332 kB",
+            "KernelStack": "12160 kB",
+            "PageTables": "133548 kB",
+            "NFS_Unstable": "0 kB",
+            "Bounce": "0 kB",
+            "WritebackTmp": "0 kB",
+            "CommitLimit": "41129396 kB",
+            "Committed_AS": "117731740 kB",
+            "VmallocTotal": "34359738367 kB",
+            "VmallocUsed": "273568 kB",
+            "VmallocChunk": "0 kB",
+            "Percpu": "19872 kB",
+            "HardwareCorrupted": "0 kB",
+            "AnonHugePages": "0 kB",
+            "ShmemHugePages": "0 kB",
+            "ShmemPmdMapped": "0 kB",
+            "FileHugePages": "0 kB",
+            "FilePmdMapped": "0 kB",
+            "HugePages_Total": "0",
+            "HugePages_Free": "0",
+            "HugePages_Rsvd": "0",
+            "HugePages_Surp": "0",
+            "Hugepagesize": "2048 kB",
+            "Hugetlb": "0 kB",
+            "DirectMap4k": "1683260 kB",
+            "DirectMap2M": "54577152 kB",
+            "DirectMap1G": "10485760 kB"
+        }
+    },
+    "5": {
+        "load": {
+            "block1": [
+                65.21014714241028,
+                0.00018215179443359375,
+                0.00013875961303710938,
+                9.012222290039062e-05,
+                11.597618341445923
+            ]
+        },
+        "proc": {
+            "block1": [
+                65.210205078125,
+                0.0002319812774658203,
+                0.00017571449279785156,
+                0.00011467933654785156,
+                11.597668886184692
+            ]
+        },
+        "throughput": {
+            "block1": []
+        },
+        "au": {
+            "block1": []
+        },
+        "compute": {
+            "block1": [
+                0,
+                0,
+                0,
+                0,
+                0
+            ]
+        },
+        "host_meminfo": {
+            "MemTotal": "65481584 kB",
+            "MemFree": "52089640 kB",
+            "MemAvailable": "52769312 kB",
+            "Buffers": "47048 kB",
+            "Cached": "1529084 kB",
+            "SwapCached": "0 kB",
+            "Active": "174204 kB",
+            "Inactive": "11591588 kB",
+            "Active(anon)": "292 kB",
+            "Inactive(anon)": "10530032 kB",
+            "Active(file)": "173912 kB",
+            "Inactive(file)": "1061556 kB",
+            "Unevictable": "38904 kB",
+            "Mlocked": "38904 kB",
+            "SwapTotal": "8388604 kB",
+            "SwapFree": "8388604 kB",
+            "Dirty": "40 kB",
+            "Writeback": "0 kB",
+            "AnonPages": "10228580 kB",
+            "Mapped": "1788920 kB",
+            "Shmem": "322320 kB",
+            "KReclaimable": "78960 kB",
+            "Slab": "282648 kB",
+            "SReclaimable": "78960 kB",
+            "SUnreclaim": "203688 kB",
+            "KernelStack": "12144 kB",
+            "PageTables": "133276 kB",
+            "NFS_Unstable": "0 kB",
+            "Bounce": "0 kB",
+            "WritebackTmp": "0 kB",
+            "CommitLimit": "41129396 kB",
+            "Committed_AS": "117734448 kB",
+            "VmallocTotal": "34359738367 kB",
+            "VmallocUsed": "273632 kB",
+            "VmallocChunk": "0 kB",
+            "Percpu": "19872 kB",
+            "HardwareCorrupted": "0 kB",
+            "AnonHugePages": "0 kB",
+            "ShmemHugePages": "0 kB",
+            "ShmemPmdMapped": "0 kB",
+            "FileHugePages": "0 kB",
+            "FilePmdMapped": "0 kB",
+            "HugePages_Total": "0",
+            "HugePages_Free": "0",
+            "HugePages_Rsvd": "0",
+            "HugePages_Surp": "0",
+            "Hugepagesize": "2048 kB",
+            "Hugetlb": "0 kB",
+            "DirectMap4k": "1683260 kB",
+            "DirectMap2M": "54577152 kB",
+            "DirectMap1G": "10485760 kB"
+        }
+    },
+    "hostname": "anjuna2"
+}
