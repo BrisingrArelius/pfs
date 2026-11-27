@@ -20,9 +20,13 @@ examples. They show how the guideline applies, but they are not its scope.
 | Step | Question | Sections | Main outputs |
 |---|---|---|---|
 | **1. Application I/O analysis** | What I/O does the workload do? | §1, §6.1 | workload record, P1–P15 per run |
-| **2. Application-level pool comparison** | How does the whole workload do on F vs S vs D, across configs and ratios? | §2–§5, §6.2–§6.3 | K1–K11 |
-| **3. Per-file analysis and file split** | Which files care about fast storage? Does a deliberate F/S split of files beat D (and approach all-F)? | §7 | per-file profiles, split proposals, S1–S6 |
-| **4. Hypotheses, mapped to IOR** | *Why* does a pool or a split win? Does the IOR micro-benchmark evidence back that up? | §8 | hypothesis records, H1–H4 |
+| **2. Application-level pool comparison** | How does the whole workload do on F vs S vs D, across configs and ratios? **How big is each gain, and when does it shrink?** | §2–§5, §6.2–§6.4 | K1–K11, Q1–Q5 |
+| **3. Per-file analysis and file split** | Which files care about fast storage? Does a deliberate F/S split of files beat D (and approach all-F)? **By how much, per fast byte?** | §7 | per-file profiles, split proposals, S1–S6, §7.7 numbers |
+| **4. Hypotheses, mapped to IOR** | *Why* does a pool or a split win? Does the IOR micro-benchmark evidence back that up? **What generic statements hold across workloads?** | §8 | hypothesis records, H1–H4, generic statements (§8.7) |
+
+Every gain reported in Steps 2 and 3 is **quantified** (§6.4): how large it is,
+and how it changes with (a) the fast:slow ratio, (b) how unevenly work is
+spread across ranks, and (c) the number of ranks.
 
 Steps 1 and 2 are mechanical. An agent can run them from this document.
 Steps 3 and 4 both need **human input**. In Step 3 a human approves the file
@@ -107,6 +111,9 @@ stripe:               <count> × <chunk>   (default 4 × 512 KiB)
 tracing:              Darshan DXT, logs at <path>
 fsync / direct I/O:   <yes/no>
 native metric:        <e.g. samples/s>
+rank-count knob:      <how to run at 1/2/4/8 ranks, or "fixed at n">
+work-imbalance knob:  <how to give ranks unequal work, or "none: use IOR (§5.4)">
+natural imbalance:    <max/mean bytes per rank, from P6>
 est. slowest run:     <minutes at 2 MiB/s>
 matrix scope:         full | reduced (§5.2: which ratios / configs)
 write caps needed:    yes / no
@@ -319,6 +326,28 @@ A timed write needs write caps on. D writes happen in the D phase (§4 step 2).
 A workload that writes and then reads its own output must read the copy it
 wrote in that same pool.
 
+### 5.4 Extra axes: rank work imbalance and rank count (for §6.4)
+
+The ratio sweep (§5.1) gives axis (a). Two more axes show when a gain
+diminishes. Run them on a **reduced grid**: config A, ratios 4× and 10×, pools
+F, S and D, plus the best naive and best nuanced split from Step 3 once those
+exist. 3 reps.
+
+| Axis | Levels | How to vary it |
+|---|---|---|
+| **(b) work imbalance** across ranks, W = max-rank bytes / mean-rank bytes | 1.0 (balanced), 1.5, 2, 4 | the workload's own knob if it has one (§1.4). Otherwise a synthetic stand-in from the throttled IOR rerun (§8.4): one file per rank, with per-rank sizes in the chosen ratio. Always record the workload's **natural** W from P6. |
+| **(c) rank count** N | 1, 2, 4, 8 (up to what the workload allows) | the workload's rank knob. State whether it is **strong scaling** (same total bytes, split more ways) or **weak scaling** (same bytes per rank). Prefer strong scaling for checkpoint reads, and weak for training input. |
+
+Every rank runs on the one client (`anjuna2`), so N also scales client CPU and
+NIC contention. Watch K1 against the link line. Any N where F reaches about 80%
+of the link is **network-capped**; mark it, and don't use it for media
+conclusions.
+
+Runs per workload: (b) 4 levels × 2 ratios × 3 pools × 3 reps = 72; (c) 4 levels
+× 2 ratios × 3 pools × 3 reps = 72. F runs don't depend on the ratio, so they
+are shared across ratios, which saves about a third. Trim with §5.2 and record
+the cut.
+
 ---
 
 ## 6. Outputs
@@ -395,6 +424,88 @@ Figures across ratios and configs:
 - Every file's targets are inside its pool's target set.
 - The throttle gate (§2.3) passed for that ratio, and the device counters agree
   with the caps.
+
+### 6.4 Quantifying the gain, and where it diminishes
+
+Every place a pool (Step 2) or a split (Step 3) is faster must be reported
+with the numbers below, never as just "faster". T is the completion time of
+the I/O phase on the **slowest rank** (K1's definition), as the median over reps.
+
+**Gain metrics:**
+
+| Metric | Formula | Meaning |
+|---|---|---|
+| Speedup of X over Y | G = T_Y / T_X | ×-faster; report it with the [min, max] over reps |
+| Time saved | 1 − T_X / T_Y | the fraction of wall time removed |
+| **Gap recovered** | R = (T_S − T_X) / (T_S − T_F) | 0 = as slow as all-S, 1 = as fast as all-F. The common scale for D and every split. |
+| Effective ratio | ρ_eff = T_S / T_F for the I/O-bound part, cross-checked with K9 device rates | the ratio the workload actually experienced. Always plot against ρ_eff as well as the nominal ρ. |
+| Significance | a gain counts only if the X and Y rep ranges don't overlap | with 3 reps, this is a non-overlap rule, not a p-value |
+
+**Model to fit** (per pool or split, across the 4 ratios). For each rank r:
+
+`T_r(ρ) = T0_r + I_r · (φ_r + (1 − φ_r) · ρ)`, and `T = max_r T_r`
+
+- T0_r is time that does not scale with the cap: compute, metadata, the
+  network-capped part, client overhead.
+- I_r is the I/O time rank r would spend if all its data were on F.
+- φ_r is the fraction of that I/O served at fast speed. It is 1 for all-F and
+  0 for all-S. For D it is near 0 whenever stripes contain an S member
+  (§3.3), and for a split it is set by the split.
+
+Fit T0, I and φ from the ratio sweep (a straight line in ρ per rank, with
+intercept T0 + Iφ and slope I(1 − φ)). Report the fitted values. They are what
+makes the numbers transferable to other ratios and workloads.
+
+**(a) Fast:slow ratio: when does the gain diminish?**
+- All-F over all-S: G = (T0 + ρI) / (T0 + I). It grows almost linearly in ρ
+  while I/O dominates (I ≫ T0), and **flattens once T0 dominates**. Report the
+  ρ at which G reaches 50% and 90% of its linear prediction.
+- A split or D, over all-S: G → **1 / (1 − φ)** as ρ → ∞ (Amdahl). However
+  large the ratio, a split that leaves a fraction (1 − φ) of the critical-path
+  I/O on S can't do better than that. Report the asymptote and the ρ at
+  which 90% of it is reached (the **knee**). Beyond the knee, extra fast:slow
+  separation buys almost nothing for that split.
+- At the low end: name the **smallest ρ at which the gain is significant**
+  (above). Below it, the media difference is lost in noise for this workload.
+
+**(b) Work imbalance across ranks: when does it erase the gain?**
+- Only the critical rank counts. Fast storage given to a non-critical rank
+  gains **0** until that rank becomes the slowest.
+- With imbalance W, a placement that gives every rank the same fast share
+  leaves the heavy rank critical. The best placement gives the heavy rank more,
+  until the two ranks' predicted times T_r are equal.
+- Report G and R at each W for (i) equal-share placement and (ii) work-weighted
+  placement. Then report the **W at which equal-share placement loses half its
+  gain**.
+- If the imbalance comes from compute rather than I/O (a large T0 on one rank),
+  every storage gain shrinks. Say which kind of imbalance it was.
+
+**(c) Rank count: does the gain scale to application level?**
+- Below the point where the ranks' combined demand reaches the pool's cap
+  (N·demand < n_targets·cap), per-op latency dominates. Above it, the pool's
+  combined bandwidth cap dominates and G tends to ρ_eff.
+- On HDD, more concurrent streams add seeks, so the fast HDDs fall below their
+  cap. ρ_eff then drops, and HDD and SSD separate.
+- Report G(N), R(N) and per-rank bandwidth for each pool, plus the **N at which
+  G peaks or plateaus**.
+- **Extrapolation:** beyond the largest N measured, results are model
+  predictions (fitted T0, I, φ, plus the cap and network ceilings), not
+  measurements. They must be labelled as such. One client NIC caps this
+  testbed. At real scale there are many clients, so the network term
+  differs. State this every time.
+
+**Figures**
+
+| Fig | What it shows |
+|---|---|
+| **Q1** | G and R vs ρ_eff, per pool and split, with the fitted model curve and its asymptote; knee marked |
+| **Q2** | G and R vs work imbalance W, equal-share vs work-weighted placement |
+| **Q3** | G, R and per-rank bandwidth vs rank count N; network-capped points hollow; extrapolation dashed |
+| **Q4** | fitted T0, I and φ per pool, split and workload (bar chart, with uncertainty from the reps) |
+| **Q5** | one-line summary per finding: gain at 4× and 10×, the asymptote, the knee ρ, the W at half gain, and the N at the plateau |
+
+Write all fitted values and summary numbers to `gains.json`, next to
+`compare_stats.json`.
 
 ---
 
@@ -498,6 +609,33 @@ cut.
 
 Pass criterion for "nuance pays": a nuanced split beats the best naive split at
 the same budget by more than the rep-to-rep spread, at both ratios.
+
+### 7.7 Quantifying split gains
+
+For every split, report the §6.4 metrics, plus:
+
+| Metric | Formula | Meaning |
+|---|---|---|
+| Gap recovered | R (§6.4) | how much of the S→F gap the split captures |
+| **Efficiency per fast byte** | E = R / b, where b = fraction of bytes on F | 1 means proportional. Above 1, the split puts fast capacity where it matters; below 1, it wastes it. |
+| **Nuance premium** | R_nuanced − R_best naive, at the same budget and ratio | the value of human thinking in Step 3 |
+| Asymptote | 1 / (1 − φ_critical), using the split's φ on the critical rank | the best this split can ever do over all-S |
+| Predicted vs measured | the §7.4 prediction against the measurement (S6) | calibration of the reasoning |
+
+Then repeat the §6.4 diminishing-returns questions **for the best naive and the
+best nuanced split**:
+- **ratio:** is the nuance premium stable, growing, or shrinking as ρ grows?
+  Below the knee, the premium usually grows. Past it, both splits approach
+  their own asymptotes.
+- **budget:** E vs b (S5). The budget beyond which E < 1 is the point where
+  more fast capacity stops paying for itself.
+- **imbalance and rank count** (§5.4 grid): does the split's advantage survive
+  uneven ranks and more ranks? A rank-balanced split should gain the most as W
+  grows. A sensitivity-ranked split that ignores ranks may lose its premium.
+
+---
+
+## 8. Step 4: hypotheses, and mapping them to IOR micro-benchmarks
 
 ---
 
@@ -662,6 +800,47 @@ hypothesis's IOR evidence is updated.
   Single-process IOR can't show this. The multi-process rerun (§8.4) is the
   test.
 
+### 8.7 Generic statements (the end product of Step 4)
+
+The goal is statements that hold **beyond one workload**. Each one is
+quantified and conditional, with the regime where it stops holding stated
+explicitly.
+
+Form:
+```
+statement:   <one sentence, with a number>
+holds when:  <conditions: pattern, op size, ρ range, W range, N range, media>
+breaks when: <where the effect diminishes or reverses, with the measured knee / threshold>
+evidence:    <≥ 2 workloads (Q5 rows) + matching IOR profiles (H1–H3)>
+status:      candidate | generic   (human-approved per §8.0)
+```
+
+**Promotion rule:** a statement becomes `generic` only when it is quantified in
+**at least two different workloads** and agrees with the IOR reference, and a
+human has approved it. A statement seen in one workload stays `candidate`.
+
+**Candidate statements to test** (agent drafts, from the model in §6.4 and the
+IOR data in §8.2; all need data and human review):
+1. **Amdahl bound for splits.** If a fraction φ of the critical rank's I/O is
+   on F, the speedup over all-S never exceeds 1/(1 − φ), however large the
+   fast:slow ratio. Measure the knee ρ at which 90% of that bound is reached.
+2. **Stripes run at their slowest member.** A mixed pool (D) recovers
+   R ≈ P(stripe has no S member), which is C(n_F, w) / C(n, w) for stripe
+   width w. At w = 4 on this testbed, that is about 0, so D ≈ S.
+3. **Only the critical rank counts.** The gain equals the gain on the slowest
+   rank. With imbalance W, equal-share placement loses most of its gain once
+   the non-critical ranks finish within the critical rank's slack.
+4. **Media-blind regimes.** When the bottleneck is elsewhere (network, compute,
+   client per-op cost), G → 1 for every ρ. IOR evidence: large contiguous reads
+   (1.00–1.04×) and small writes (about 1×).
+5. **Seek-amplified penalty.** On HDD, the slow-media penalty grows with seek
+   frequency, seek distance (file size) and concurrency, and shrinks with
+   request size (IOR: large random reads 1.2× at 102 MB vs 1.8× at 10 GB; small
+   strided 1.6× vs 3.4×). So ρ_eff < ρ for seek-heavy files on fast HDDs.
+6. **Scale moves the regime.** As N grows, a workload moves from
+   latency-bound (G < ρ) to cap-bound (G → ρ_eff), and then, at real scale, to
+   network- or metadata-bound (G → 1). Report the N of each transition.
+
 ---
 
 ## 9. Hypotheses to test
@@ -682,6 +861,9 @@ hypothesis's IOR evidence is updated.
 | 8 | Step 3 proposals per workload | at most 6 nuanced splits, approved by a human (§7.4) |
 | 9 | Throttled IOR rerun scope (§8.4) | config A, both majors, ratios 4× and 10× first; add workload op sizes and 1/2/8 processes |
 | 10 | Who reviews Step 3 splits and Step 4 hypotheses | the experiment owner; an agent only drafts |
+| 11 | Imbalance and rank-count axes (§5.4) | reduced grid: config A, 4× and 10×, W ∈ {1, 1.5, 2, 4}, N ∈ {1, 2, 4, 8} |
+| 12 | Strong or weak scaling for axis (c) | strong for checkpoint reads, weak for training input; record per workload |
+| 13 | When a statement counts as generic (§8.7) | ≥ 2 workloads + IOR agreement + human approval |
 
 ---
 
@@ -701,6 +883,10 @@ stripe:               4 × 512 KiB
 data:                 llama31_8b + Adam, per-rank layout, saved TP4/PP2/DP1 → 8 × ~10 GB files
                       (run/01_populate.sh, untraced by design)
 fsync / direct I/O:   n/a (read only)
+rank-count knob:      LOAD_CONFIG=TP1/TP2/TP4/TP8 (strong scaling, same checkpoint;
+                      past TP8 the reads duplicate, so amplification is 2× at TP16; METHODS §4.2)
+work-imbalance knob:  none in the workload; use the IOR stand-in (§5.4)
+natural imbalance:    W ≈ 1.0 (each rank reads 4 full files, P6)
 est. slowest run:     25–50 min at 2 MiB/s
 matrix scope:         full (108 runs, ~18–36 h)
 write caps needed:    no
