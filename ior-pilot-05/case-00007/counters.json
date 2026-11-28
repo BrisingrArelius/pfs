@@ -1,0 +1,50 @@
+{
+  "before": {
+    "network": {
+      "rx_bytes": 83316706776,
+      "tx_bytes": 116133569646
+    },
+    "targets": {
+      "101": {
+        "read_bytes": 12037120,
+        "written_bytes": 57456566784
+      },
+      "201": {
+        "read_bytes": 11124320768,
+        "written_bytes": 16314334208
+      },
+      "301": {
+        "read_bytes": 221397531648,
+        "written_bytes": 41816690176
+      },
+      "401": {
+        "read_bytes": 621477970432,
+        "written_bytes": 553270612992
+      }
+    }
+  },
+  "after": {
+    "network": {
+      "rx_bytes": 83322572439,
+      "tx_bytes": 117257575751
+    },
+    "targets": {
+      "101": {
+        "read_bytes": 12234240,
+        "written_bytes": 57725017088
+      },
+      "201": {
+        "read_bytes": 11124429824,
+        "written_bytes": 16582781440
+      },
+      "301": {
+        "read_bytes": 221397650944,
+        "written_bytes": 42085139968
+      },
+      "401": {
+        "read_bytes": 621478137856,
+        "written_bytes": 553539064320
+      }
+    }
+  }
+}

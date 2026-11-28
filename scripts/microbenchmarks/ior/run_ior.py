@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the FSD IOR matrix using separate fast, slow and mixed pools."""
 import argparse
+from contextlib import nullcontext
 import errno
 import fcntl
 import importlib.util
@@ -21,6 +22,7 @@ import time
 
 import plan_ior
 import pool_layout
+from run_control import PauseRequested, RunControl
 
 ROOT = Path(__file__).resolve().parents[3]
 THROTTLE_PATH = ROOT / "scripts/throttling/throttle.py"
@@ -32,22 +34,49 @@ SHARED = Path("/mnt/beegfs/pfs")
 RESULTS = ROOT / "results/microbenchmarks/runs"
 
 
-def run(argv, timeout=3600, env=None, artifacts=None, input_text=None):
-    proc = subprocess.Popen([str(v) for v in argv], stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, env=env, start_new_session=True,
-                            stdin=subprocess.PIPE if input_text is not None else None)
+def run(argv, timeout=3600, env=None, artifacts=None, input_text=None, stop=None):
+    if stop is not None:
+        stop.check()
+    stdin_context = (tempfile.TemporaryFile() if input_text is not None
+                     else nullcontext(subprocess.DEVNULL))
+    with stdin_context as stdin:
+        if input_text is not None:
+            stdin.write(input_text.encode())
+            stdin.seek(0)
+        proc = subprocess.Popen([str(v) for v in argv], stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, env=env, start_new_session=True,
+                                stdin=stdin)
     try:
-        out, err = proc.communicate(input_text.encode() if input_text is not None else None,
-                                    timeout=timeout)
+        if stop is None:
+            out, err = proc.communicate(timeout=timeout)
+        else:
+            end = time.monotonic() + timeout
+            while True:
+                stop.check()
+                remaining = end - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(argv, timeout)
+                try:
+                    out, err = proc.communicate(timeout=min(0.25, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
     except BaseException:
         try:
             os.killpg(proc.pid, signal.SIGTERM)
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
         except ProcessLookupError:
             pass
+        try:
+            out, err = proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            out, err = proc.communicate()
+        if artifacts:
+            (artifacts / "stdout.txt").write_bytes(out)
+            (artifacts / "stderr.txt").write_bytes(err)
         raise
     if artifacts:
         (artifacts / "stdout.txt").write_bytes(out)
@@ -116,19 +145,23 @@ def verify_summary(summary, row):
     return r
 
 
-def cache_drop():
+def cache_drop(stop):
     # Deliberately host-wide: requires an exclusive reservation.
+    stop.check()
     run(["sudo", "-n", "sh", "-c", "sync && printf 3 > /proc/sys/vm/drop_caches"], 120)
     for host in HOSTS:
+        stop.check()
         ssh(host, "sudo", "-n", "sh", "-c", "sync && printf 3 > /proc/sys/vm/drop_caches")
+    stop.check()
 
 
-def counters(config, cell, resolved, interface):
+def counters(config, cell, resolved, interface, stop):
     result = {"network": {}, "targets": {}}
     for direction in ("rx_bytes", "tx_bytes"):
         result["network"][direction] = int(
             (Path("/sys/class/net") / interface / "statistics" / direction).read_text())
     for target in config["cells"][cell]["targets"]:
+        stop.check()
         device = Path(resolved[target["id"]]).name
         fields = ssh(target["host"], "cat", f"/sys/class/block/{device}/stat").split()
         result["targets"][str(target["id"])] = {
@@ -148,8 +181,10 @@ def stripe_targets(info):
     return {int(x) for x in re.findall(r"(?m)^\s*\+\s+(\d+)\s+@", info)}
 
 
-def verify_placement(files, expected_targets, evidence):
+def verify_placement(files, expected_targets, evidence, stop=None):
     for path in files:
+        if stop is not None:
+            stop.check()
         info = ctl("--getentryinfo", "--verbose", str(path))
         ids = stripe_targets(info)
         if ids != expected_targets:
@@ -157,10 +192,12 @@ def verify_placement(files, expected_targets, evidence):
         evidence[str(path)] = info
 
 
-def wait_for_pool(directory, expected_targets, timeout=120):
+def wait_for_pool(directory, expected_targets, timeout=120, stop=None):
     """Wait for this directory's metadata server to allocate the full stripe."""
     started = time.monotonic()
     while True:
+        if stop is not None:
+            stop.check()
         try:
             fd, probe = tempfile.mkstemp(prefix=".placement-check-", dir=directory)
         except OSError as error:
@@ -190,7 +227,8 @@ def verify_probe(path, row, config, resolved):
     payload = {"row": row, "target_rates": target_map,
                "targets": config["cells"][row["cell"]]["targets"]}
     completed = subprocess.run([sys.executable, str(path)], input=json.dumps(payload), text=True,
-                               capture_output=True, check=True, timeout=900)
+                               capture_output=True, check=True, timeout=900,
+                               start_new_session=True)
     data = json.loads(completed.stdout)
     expected = {str(t["id"]): target_map[t["host"]][resolved[t["id"]]]
                 for t in config["cells"][row["cell"]]["targets"]}
@@ -228,7 +266,8 @@ def preflight(args, config):
     run(["sudo", "-n", "true"], 15)
     for host in HOSTS:
         ssh(host, "sudo", "-n", "true")
-        ssh(host, "sh", "-c", "command -v fio >/dev/null && command -v dd >/dev/null")
+        ssh(host, "sh", "-c", "command -v fio >/dev/null && command -v dd >/dev/null && "
+            "command -v timeout >/dev/null")
     listing = ctl("--liststoragepools")
     names = pool_layout.named_pools(listing)
     members = throttle.parse_pools(listing)
@@ -267,6 +306,8 @@ def check_space(config, rows):
     """Conservative per-target allowance; files are retained after execution."""
     for media in plan_ior.MEDIA:
         selected = [r for r in rows if r["media"] == media]
+        if not selected:
+            continue
         writes = sum(r["total_bytes"] for r in selected if r["operation"] == "write")
         staged = sum(size for _, _, size in {(r["condition"], r["processes"], r["total_bytes"])
                      for r in selected if r["operation"] == "read"})
@@ -283,6 +324,44 @@ def check_space(config, rows):
                 raise RuntimeError(f"target {target['id']}: {available} free, need {need} bytes")
 
 
+def case_key(row):
+    return tuple(row[field] for field in ("media", "case_id", "condition", "ratio", "rep"))
+
+
+def saved_results(output, manifest):
+    if json.loads((output / "plan.json").read_text()) != manifest:
+        raise RuntimeError("saved plan, pool IDs, or original membership differ; cannot resume")
+    restored = json.loads((output / "restoration.json").read_text())
+    if restored.get("errors") != [] or restored.get("status", "restored") != "restored":
+        raise RuntimeError("previous session did not confirm restoration; inspect restoration.json")
+    planned = {case_key(row): row for row in manifest["rows"]}
+    completed = {}
+    for pattern in ("case-*/result.json", "sessions/session-*/case-*/result.json"):
+        for path in output.glob(pattern):
+            record = json.loads(path.read_text())
+            if record.get("status") != "validated":
+                continue
+            key = case_key(record)
+            row = planned.get(key)
+            if row is None or any(record.get(name) != value for name, value in row.items()):
+                raise RuntimeError(f"{path}: validated result does not match the saved plan")
+            if key in completed:
+                raise RuntimeError(f"{path}: duplicate validated result for {key}")
+            completed[key] = record
+    return completed
+
+
+def deadline_cutoff(hours):
+    try:
+        seconds = float(hours) * 3600
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("expected a number of hours") from error
+    cleanup_seconds = 10 * 60
+    if not math.isfinite(seconds) or seconds <= cleanup_seconds:
+        raise argparse.ArgumentTypeError("expected a finite duration longer than the 10-minute cleanup window")
+    return time.monotonic() + seconds - cleanup_seconds
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
@@ -290,6 +369,10 @@ def main():
     action.add_argument("--create-pools", action="store_true",
                         help="create missing A/B pool definitions without moving targets")
     parser.add_argument("--run-id")
+    parser.add_argument("--resume", action="store_true",
+                        help="continue a restored run with the same ID and plan")
+    parser.add_argument("--deadline", type=deadline_cutoff, metavar="HOURS",
+                        help="hours from launch, including the last 10 minutes for cleanup")
     parser.add_argument("--probe", type=Path, default=Path(__file__).with_name("probe.py"))
     parser.add_argument("--darshan", type=Path)
     parser.add_argument("--dxt-validator", type=Path, default=Path(__file__).with_name("validate_dxt.py"))
@@ -298,6 +381,8 @@ def main():
                         help="confirm all involved hosts and disks are exclusively reserved")
     args = parser.parse_args()
     if args.create_pools:
+        if args.resume or args.deadline is not None:
+            parser.error("--resume and --deadline require --mode")
         if socket.gethostname().split(".")[0] != "anjuna2":
             parser.error("create pools on anjuna2")
         RESULTS.mkdir(parents=True, exist_ok=True)
@@ -324,21 +409,29 @@ def main():
     RESULTS.mkdir(parents=True, exist_ok=True)
     with (RESULTS / ".fsd-ior.lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        pools, devices, interface, original, allowed = preflight(args, config)
-        for host in HOSTS:
-            if any(throttle.properties(host).values()):
-                raise RuntimeError(f"{host}: existing service caps; refusing to take ownership")
-        check_space(config, rows)
-        def terminate(_signum, _frame):
-            raise KeyboardInterrupt("received termination signal")
-        signal.signal(signal.SIGTERM, terminate)
-        execute(args, config, rows, pools, devices, interface, original, allowed)
+        with RunControl(args.deadline) as stop:
+            try:
+                stop.check()
+                pools, devices, interface, original, allowed = preflight(args, config)
+                for host in HOSTS:
+                    stop.check()
+                    if any(throttle.properties(host).values()):
+                        raise RuntimeError(f"{host}: existing service caps; refusing to take ownership")
+                execute(args, config, rows, pools, devices, interface, original, allowed, stop)
+            except PauseRequested as error:
+                print(f"Stopped before changing pools or caps: {error}", flush=True)
 
 
-def phased_cases(rows, pools, original, allowed, namespace, output):
+def phased_cases(rows, pools, original, allowed, namespace, output, stop, completed=()):
+    def phase_ctl(*args):
+        stop.check()
+        return ctl(*args)
+
     order = random.Random(20261128)
     for conditions in ("D", "FS"):
         phase_rows = [row for row in rows if row["condition"] in conditions]
+        order.shuffle(phase_rows)
+        phase_rows = [row for row in phase_rows if case_key(row) not in completed]
         if not phase_rows:
             continue
         phase_pools = sorted({(row["cell"], row["condition"]) for row in phase_rows})
@@ -347,11 +440,11 @@ def phased_cases(rows, pools, original, allowed, namespace, output):
             pool = pools[pool_layout.name(cell, condition)]
             for target in pool_layout.LAYOUT[cell]["FSD".index(condition)]:
                 destination[target] = pool
-        pool_layout.move_targets(ctl, throttle.parse_pools, throttle.ownership,
+        pool_layout.move_targets(phase_ctl, throttle.parse_pools, throttle.ownership,
                                  destination, allowed)
-        order.shuffle(phase_rows)
         directories = {}
         for cell, condition in phase_pools:
+            stop.check()
             label = pool_layout.name(cell, condition)
             pool = pools[label]
             directory = namespace / label
@@ -365,7 +458,7 @@ def phased_cases(rows, pools, original, allowed, namespace, output):
                 raise RuntimeError(f"unexpected directory stripe: {info}")
             expected = set(pool_layout.LAYOUT[cell]["FSD".index(condition)])
             print(f"Checking placement readiness for {label} (pool {pool})", flush=True)
-            readiness = wait_for_pool(directory, expected)
+            readiness = wait_for_pool(directory, expected, stop=stop)
             write_json(output / f"readiness-{label}.json", readiness)
             directories[label] = directory
         staged = {}
@@ -385,12 +478,12 @@ def phased_cases(rows, pools, original, allowed, namespace, output):
             started = time.monotonic()
             command = ior_command(stage_row, base, summary, prepare=True)
             write_json(staging / "command.json", command)
-            run(command, timeout=86400, artifacts=staging)
+            run(command, timeout=86400, artifacts=staging, stop=stop)
             verify_summary(summary, stage_row)
             files = actual_files(base, row["processes"])
             evidence = {}
             expected = set(pool_layout.LAYOUT[row["cell"]]["FSD".index(row["condition"])])
-            verify_placement(files, expected, evidence)
+            verify_placement(files, expected, evidence, stop)
             write_json(staging / "placement.json", evidence)
             write_json(staging / "timing.json", {"elapsed_seconds": time.monotonic() - started})
             staged[key] = base
@@ -399,24 +492,58 @@ def phased_cases(rows, pools, original, allowed, namespace, output):
             yield row, directories[label], staged.get((label, row["processes"], row["total_bytes"]))
 
 
-def execute(args, config, rows, pools, devices, interface, original, allowed):
+def execute(args, config, rows, pools, devices, interface, original, allowed, stop):
     """Run D first, then F/S, with independent staging and baseline restoration."""
     output = RESULTS / args.run_id
-    output.mkdir(mode=0o700)
     namespace = SHARED / ("." + args.run_id)
-    namespace.mkdir(mode=0o700)
-    write_json(output / "plan.json", {"mode": args.mode, "rows": rows, "pools": pools,
-                                      "original_membership": original})
-    timings = []
+    manifest = {"mode": args.mode, "rows": rows, "pools": pools,
+                "original_membership": {str(target): pool for target, pool in original.items()}}
+    completed = {}
+    if args.resume:
+        completed = saved_results(output, manifest)
+        live = throttle.ownership(throttle.parse_pools(ctl("--liststoragepools")), original)
+        if live != original:
+            raise RuntimeError("live target membership differs from the saved baseline; cannot resume")
+        if not namespace.is_dir() or namespace.is_symlink():
+            raise RuntimeError(f"missing or invalid run namespace: {namespace}")
+    elif output.exists() or namespace.exists():
+        raise RuntimeError(f"{args.run_id} already exists; use --resume or a new run ID")
+    pending = [row for row in rows if case_key(row) not in completed]
+    if not pending:
+        print(f"{args.run_id}: all {len(rows)} cases already validated", flush=True)
+        return
+    stop.check()
+    check_space(config, pending)
+    stop.check()
+    timings = [completed[case_key(row)] for row in rows if case_key(row) in completed]
+    if args.resume:
+        sessions = output / "sessions"
+        sessions.mkdir(exist_ok=True)
+        session = Path(tempfile.mkdtemp(prefix="session-", dir=sessions))
+        (session / "previous-restoration.json").write_bytes((output / "restoration.json").read_bytes())
+        namespace = namespace / session.name
+        namespace.mkdir(mode=0o700)
+        print(f"Resuming {args.run_id}: {len(timings)}/{len(rows)} already validated; "
+              f"new artifacts in {session}", flush=True)
+    else:
+        output.mkdir(mode=0o700)
+        namespace.mkdir(mode=0o700)
+        session = output
+        write_json(output / "plan.json", manifest)
+    write_json(output / "timings.json", timings)
+    write_json(output / "restoration.json", {"status": "pending", "errors": []})
     # Failed moves may leave selected targets in Default before the add step.
     recovery = {target: sources | {1} for target, sources in allowed.items()}
     active = {}
+    outcome = "failed"
+    pause_reason = None
     try:
-        cases = phased_cases(rows, pools, original, allowed, namespace, output)
-        for index, (row, directory, input_base) in enumerate(cases):
+        cases = phased_cases(rows, pools, original, allowed, namespace, session, stop, completed)
+        for index, (row, directory, input_base) in enumerate(cases, start=len(completed)):
+            stop.check()
             print(f"{index + 1}/{len(rows)} {row['media']} {row['condition']} "
                   f"ratio={row['ratio']} {row['case_id']}", flush=True)
-            folder = output / f"case-{index:05d}"
+            folder = session / f"case-{index:05d}"
             folder.mkdir()
             started = time.monotonic()
             record = {**row, "status": "started"}
@@ -426,11 +553,14 @@ def execute(args, config, rows, pools, devices, interface, original, allowed):
                 target_map = throttle.desired(selected, row["cell"], row["condition"],
                                               row["ratio"] or 1, devices[row["media"]])
                 active = target_map
-                throttle.change(target_map)
+                throttle.change(target_map, check=stop.check)
+                stop.check()
+                # Let the remote probe finish before clearing caps or moving targets.
                 probe = verify_probe(args.probe, row, selected, devices[row["media"]])
                 write_json(folder / "probe.json", probe)
-                cache_drop()
-                before = counters(selected, row["cell"], devices[row["media"]], interface)
+                stop.check()
+                cache_drop(stop)
+                before = counters(selected, row["cell"], devices[row["media"]], interface, stop)
                 summary = folder / "summary.json"
                 base = input_base if row["operation"] == "read" else directory / f"output-{index:05d}"
                 cmd = ior_command(row, base, summary)
@@ -447,8 +577,9 @@ def execute(args, config, rows, pools, devices, interface, original, allowed):
                             f"DARSHAN_CONFIG_PATH={config_file.resolve()}",
                             "DXT_ENABLE_IO_TRACE=1"]
                 write_json(folder / "command.json", cmd)
-                run(cmd, timeout=86400, env=env, artifacts=folder)
-                after = counters(selected, row["cell"], devices[row["media"]], interface)
+                run(cmd, timeout=86400, env=env, artifacts=folder, stop=stop)
+                stop.check()
+                after = counters(selected, row["cell"], devices[row["media"]], interface, stop)
                 write_json(folder / "counters.json", {"before": before, "after": after})
                 field = "read_bytes" if row["operation"] == "read" else "written_bytes"
                 moved = sum(after["targets"][k][field] - before["targets"][k][field]
@@ -461,7 +592,7 @@ def execute(args, config, rows, pools, devices, interface, original, allowed):
                 files = actual_files(base, row["processes"])
                 placement = {}
                 verify_placement(files, {t["id"] for t in selected["cells"][row["cell"]]["targets"]},
-                                 placement)
+                                 placement, stop)
                 write_json(folder / "placement.json", placement)
                 log_files = sorted(str(p) for p in logs.glob("*.darshan"))
                 if not log_files:
@@ -469,7 +600,7 @@ def execute(args, config, rows, pools, devices, interface, original, allowed):
                 validator_output = folder / "dxt-validator"
                 validator_output.mkdir()
                 check = run([sys.executable, str(args.dxt_validator)], timeout=600,
-                            artifacts=validator_output,
+                            artifacts=validator_output, stop=stop,
                             input_text=json.dumps({"row": row, "logs": log_files, "summary": native,
                                                    "files": [str(f) for f in files]}))
                 validation = json.loads(check)
@@ -480,28 +611,44 @@ def execute(args, config, rows, pools, devices, interface, original, allowed):
                 active = {}
                 record.update({"status": "validated", "elapsed_seconds": time.monotonic() - started})
             except BaseException as error:
-                record.update({"status": "failed", "error": str(error),
+                status = "interrupted" if isinstance(error, PauseRequested) else "failed"
+                record.update({"status": status, "error": str(error),
                                "elapsed_seconds": time.monotonic() - started})
                 raise
             finally:
                 write_json(folder / "result.json", record)
                 timings.append(record)
                 write_json(output / "timings.json", timings)
+        outcome = "complete"
+    except PauseRequested as error:
+        outcome = "paused"
+        pause_reason = str(error)
+        print(f"Pausing ({pause_reason}); restoring caps and pools...", flush=True)
     finally:
         errors = []
-        try:
-            if active:
-                throttle.change(active, clear=True)
-        except Exception as error:
-            errors.append(f"clear caps: {error}")
+        for host, limits in active.items():
+            try:
+                throttle.change({host: limits}, clear=True)
+            except Exception as error:
+                errors.append(f"clear caps on {host}: {error}")
         try:
             pool_layout.move_targets(ctl, throttle.parse_pools, throttle.ownership,
                                      original, recovery)
         except Exception as error:
             errors.append(f"restore pools: {error}")
-        write_json(output / "restoration.json", {"errors": errors})
+        restoration = {"status": "failed" if errors else "restored",
+                       "outcome": outcome, "errors": errors}
+        if pause_reason:
+            restoration["reason"] = pause_reason
+        if session != output:
+            write_json(session / "restoration.json", restoration)
+        write_json(output / "restoration.json", restoration)
         if errors:
             raise RuntimeError("restoration incomplete: " + "; ".join(errors))
+    if pause_reason:
+        validated = sum(result["status"] == "validated" for result in timings)
+        print(f"Paused safely: {validated}/{len(rows)} validated. "
+              f"Resume with --resume --run-id {args.run_id} and the same mode.", flush=True)
 
 
 if __name__ == "__main__":

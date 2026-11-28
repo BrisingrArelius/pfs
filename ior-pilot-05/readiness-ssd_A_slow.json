@@ -1,0 +1,4 @@
+{
+  "elapsed_seconds": 0.014686968992464244,
+  "entryinfo": "Entry type: file\nEntryID: 4-6B0AA801-1\nStripe pattern details:\n+ Type: RAID0\n+ Chunksize: 512K\n+ Number of storage targets: desired: 4; actual: 4\n+ Storage targets:\n  + 206 @ colva2 [ID: 2]\n  + 306 @ colva3 [ID: 3]\n  + 405 @ colva4 [ID: 4]\n  + 105 @ colva1 [ID: 1]\nChunk path: u3E9/6B0A/A/3-6B0AA801-1/4-6B0AA801-1\nInlined inode: yes\nDentry info:\n + Path: 53/44/3-6B0AA801-1/\n + Metadata node: anjuna3 [ID: 1]\n"
+}

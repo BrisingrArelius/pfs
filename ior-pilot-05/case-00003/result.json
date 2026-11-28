@@ -1,0 +1,15 @@
+{
+  "media": "ssd",
+  "cell": "ssd_A",
+  "transfer_bytes": 4194304,
+  "pattern": "sequential",
+  "operation": "read",
+  "processes": 1,
+  "total_bytes": 104857600,
+  "case_id": "4194304-sequential-read-p1-b104857600",
+  "condition": "S",
+  "ratio": 1.1,
+  "rep": 1,
+  "status": "validated",
+  "elapsed_seconds": 175.70594963000622
+}

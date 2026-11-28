@@ -1,0 +1,1 @@
+{"valid": true, "aggregate": {"ops": 25, "bytes": 104857600}, "dxt": {"ops": 25, "bytes": 104857600}}

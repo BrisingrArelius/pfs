@@ -4,6 +4,14 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-28 — Pause and resume IOR across reservations
+
+- Support Ctrl+Q, SIGINT, SIGTERM, and `--deadline HOURS` with a fixed
+  10-minute cleanup window. Preserve interrupted output, clear caps, and
+  restore saved pools.
+- Resume the saved plan with the same run ID, skip validated cases, and keep
+  each reservation's evidence in a separate directory.
+
 ## 2026-11-28 — Fix IOR Darshan DXT validation
 
 - Parse DXT rows with the optional OST column, including `N/A` on BeeGFS.

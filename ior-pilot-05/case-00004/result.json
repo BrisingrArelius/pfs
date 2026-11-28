@@ -1,0 +1,15 @@
+{
+  "media": "hdd",
+  "cell": "hdd_A",
+  "transfer_bytes": 4194304,
+  "pattern": "sequential",
+  "operation": "write",
+  "processes": 8,
+  "total_bytes": 1073741824,
+  "case_id": "4194304-sequential-write-p8-b1073741824",
+  "condition": "F",
+  "ratio": null,
+  "rep": 2,
+  "status": "validated",
+  "elapsed_seconds": 193.90000421798322
+}

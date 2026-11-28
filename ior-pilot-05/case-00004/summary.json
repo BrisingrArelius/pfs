@@ -1,0 +1,127 @@
+{
+  "Version": "4.1.0+dev", 
+  "Began": "Sat Nov 28 15:44:38 2026", 
+  "Command line": "ior -a POSIX -F -w -E -k -g -i 1 -t 4194304 -b 134217728 -s 1 -o /mnt/beegfs/pfs/.ior-pilot-05/hdd_A_fast/output-00004 -O summaryFormat=JSON -O summaryFile=/home/pfs/tejas/pfs/results/microbenchmarks/runs/ior-pilot-05/case-00004/summary.json -e", 
+  "Machine": "Linux anjuna2", 
+  "tests": [
+    {
+    "TestID": 0, 
+    "StartTime": "Sat Nov 28 15:44:38 2026"    , "Path": "/mnt/beegfs/pfs/.ior-pilot-05/hdd_A_fast/output-00004.00000000","Capacity": "38.2 TiB", "Used Capacity": "14.3%","Inodes": "0.0 Mi", "Used Inodes" : "-nan%"
+, 
+    "Parameters": {
+      "testID": 0, 
+      "refnum": 0, 
+      "api": "POSIX", 
+      "platform": "anjuna(Linux)", 
+      "testFileName": "/mnt/beegfs/pfs/.ior-pilot-05/hdd_A_fast/output-00004", 
+      "deadlineForStonewall": 0, 
+      "stoneWallingWearOut": 0, 
+      "maxTimeDuration": 0, 
+      "outlierThreshold": 0, 
+      "options": "(null)", 
+      "dryRun": 0, 
+      "nodes": 8, 
+      "memoryPerTask": 0, 
+      "memoryPerNode": 0, 
+      "tasksPerNode": 1, 
+      "repetitions": 1, 
+      "multiFile": 0, 
+      "interTestDelay": 0, 
+      "fsync": 1, 
+      "fsyncperwrite": 0, 
+      "useExistingTestFile": 1, 
+      "uniqueDir": 0, 
+      "singleXferAttempt": 0, 
+      "readFile": 0, 
+      "writeFile": 1, 
+      "filePerProc": 1, 
+      "reorderTasks": 0, 
+      "reorderTasksRandom": 0, 
+      "reorderTasksRandomSeed": 0, 
+      "randomOffset": 0, 
+      "checkWrite": 0, 
+      "checkRead": 0, 
+      "dataPacketType": 0, 
+      "keepFile": 1, 
+      "keepFileWithError": 0, 
+      "warningAsErrors": 0, 
+      "verbose": 0, 
+      "data packet type": "g", 
+      "setTimeStampSignature/incompressibleSeed": 0, 
+      "collective": 0, 
+      "segmentCount": 1, 
+      "transferSize": 4194304, 
+      "blockSize": 134217728
+    }
+, 
+    "Options": {
+      "api": "POSIX", 
+      "apiVersion": "", 
+      "test filename": "/mnt/beegfs/pfs/.ior-pilot-05/hdd_A_fast/output-00004", 
+      "access": "file-per-process", 
+      "type": "independent", 
+      "segments": 1, 
+      "ordering in a file": "sequential", 
+      "ordering inter file": "no tasks offsets", 
+      "nodes": 8, 
+      "tasks": 8, 
+      "clients per node": 1, 
+      "memoryBuffer": "CPU", 
+      "dataAccess": "CPU", 
+      "GPUDirect": "0", 
+      "repetitions": 1, 
+      "xfersize": "4 MiB", 
+      "blocksize": "128 MiB", 
+      "aggregate filesize": "1 GiB"
+    }
+, 
+    "Results": [
+            {
+        "access": "write", 
+        "bwMiB": 73.9355, 
+        "blockKiB": 131072.0000, 
+        "xferKiB": 4096.0000, 
+        "iops": 18.4930, 
+        "latency": 0.4326, 
+        "openTime": 0.0044, 
+        "wrRdTime": 13.8431, 
+        "closeTime": 0.0021, 
+        "totalTime": 13.8499
+      }
+]
+
+  }
+]
+, 
+"summary": [
+    {
+    "operation": "write", 
+    "API": "POSIX", 
+    "TestID": 0, 
+    "ReferenceNumber": 0, 
+    "segmentCount": 1, 
+    "blockSize": 134217728, 
+    "transferSize": 4194304, 
+    "numTasks": 8, 
+    "tasksPerNode": 1, 
+    "repetitions": 1, 
+    "filePerProc": 1, 
+    "reorderTasks": 0, 
+    "taskPerNodeOffset": 1, 
+    "reorderTasksRandom": 0, 
+    "reorderTasksRandomSeed": 0, 
+    "bwMaxMIB": 73.9355, 
+    "bwMinMIB": 73.9355, 
+    "bwMeanMIB": 73.9355, 
+    "bwStdMIB": 0.0000, 
+    "OPsMax": 18.4839, 
+    "OPsMin": 18.4839, 
+    "OPsMean": 18.4839, 
+    "OPsSD": 0.0000, 
+    "MeanTime": 13.8499, 
+    "xsizeMiB": 1024.0000
+  }
+]
+, 
+"Finished": "Sat Nov 28 15:44:52 2026"
+}

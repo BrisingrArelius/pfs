@@ -55,8 +55,9 @@ def desired(config, cell_name, condition, ratio, resolved=None):
 
 
 def remote(host, *args):
-    return subprocess.run(["ssh", host, shlex.join(args)], check=True,
-                          capture_output=True, text=True).stdout
+    return subprocess.run(["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+                           host, shlex.join(args)], check=True, capture_output=True,
+                          text=True, timeout=30, start_new_session=True).stdout
 
 
 def properties(host):
@@ -218,16 +219,22 @@ def restore_pools(config, cell_name, state_path, check_only=False):
     print(f"Restored pool membership for {cell_name}: {original}", flush=True)
 
 
-def change(mapping, clear=False):
+def change(mapping, clear=False, check=None):
     # io.max exposes effective limits, not all systemd configuration. Never
     # reset service-wide bandwidth properties when unrelated limits exist.
-    snapshots = {host: properties(host) for host in mapping}
+    snapshots = {}
+    for host in mapping:
+        if check is not None:
+            check()
+        snapshots[host] = properties(host)
     print(json.dumps({"original_limits": snapshots}, indent=2), flush=True)
     for host, devices in mapping.items():
         for prop in PROPERTIES:
             if set(snapshots[host][prop]) - set(devices):
                 raise RuntimeError(f"{host}: unrelated {prop} limits exist; refusing service-wide reset")
     for host, devices in mapping.items():
+        if check is not None:
+            check()
         if properties(host) != snapshots[host]:
             raise RuntimeError(f"{host}: limits changed during preflight")
         expected = {prop: {device: rate for device, rate in snapshots[host][prop].items()

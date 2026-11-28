@@ -1,8 +1,10 @@
+import argparse
 import errno
 import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -27,6 +29,34 @@ class RunnerTests(unittest.TestCase):
             self.assertIn("stderr tail:\nvalidator failed", str(failure.exception))
             self.assertEqual((artifacts / "stdout.txt").read_text(), "DXT diagnostic\n")
             self.assertEqual((artifacts / "stderr.txt").read_text(), "validator failed\n")
+
+    def test_pause_stops_running_command_and_preserves_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            artifacts = Path(folder)
+            ready = artifacts / "ready"
+
+            def check():
+                if ready.exists():
+                    raise run_ior.PauseRequested("test pause")
+
+            command = [sys.executable, "-c",
+                       "from pathlib import Path; import sys, time; "
+                       "print('partial output', flush=True); Path(sys.argv[1]).touch(); time.sleep(30)",
+                       str(ready)]
+            with self.assertRaisesRegex(run_ior.PauseRequested, "test pause"):
+                run_ior.run(command, timeout=10, artifacts=artifacts, stop=SimpleNamespace(check=check))
+            self.assertEqual((artifacts / "stdout.txt").read_text(), "partial output\n")
+
+    def test_elapsed_deadline_requests_pause(self):
+        with self.assertRaisesRegex(run_ior.PauseRequested, "reservation deadline"):
+            run_ior.RunControl(time.monotonic() - 1).check()
+
+    def test_reservation_hours_include_cleanup(self):
+        with patch.object(run_ior.time, "monotonic", return_value=100):
+            self.assertEqual(run_ior.deadline_cutoff("1.5"), 4900)
+        for value in ("0.1", "inf", "2026-11-29T18:00:00Z"):
+            with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
+                run_ior.deadline_cutoff(value)
 
     def test_target_health_requires_expected_host_and_online_good(self):
         targets = [{"id": 306, "host": "colva3"}]
@@ -131,24 +161,91 @@ class RunnerTests(unittest.TestCase):
         row = {**plan_ior.case(4096, "sequential", "read"), "media": "hdd",
                "cell": "hdd_A", "condition": "F", "ratio": None,
                "case_id": "test", "rep": 1}
-        args = SimpleNamespace(run_id="ior-test", mode="pilot", pool_state=Path("/state"))
+        args = SimpleNamespace(run_id="ior-test", mode="pilot", resume=False)
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "results").mkdir()
             (root / "shared").mkdir()
             with patch.object(run_ior, "RESULTS", root / "results"), \
                  patch.object(run_ior, "SHARED", root / "shared"), \
+                 patch.object(run_ior, "check_space"), \
                  patch.object(run_ior, "phased_cases", side_effect=RuntimeError("setup failed")), \
                  patch.object(run_ior.throttle, "change") as change, \
                  patch.object(pool_layout, "move_targets") as restore:
                 with self.assertRaisesRegex(RuntimeError, "setup failed"):
                     run_ior.execute(args, config, [row], {"hdd": 10, "ssd": 11},
                                     {"hdd": {1: "/dev/sda"}, "ssd": {2: "/dev/sda"}}, "eth0",
-                                    {1: 3, 2: 6}, {1: {3, 10}, 2: {6, 11}})
+                                    {1: 3, 2: 6}, {1: {3, 10}, 2: {6, 11}}, run_ior.RunControl())
                 change.assert_not_called()
                 self.assertEqual(restore.call_args.args[-2:], ({1: 3, 2: 6}, {1: {1, 3, 10}, 2: {1, 6, 11}}))
                 result = json.loads((root / "results/ior-test/restoration.json").read_text())
                 self.assertEqual(result["errors"], [])
+
+    def test_pause_and_resume_retries_only_unvalidated_case(self):
+        rows = plan_ior.plan(True)[:2]
+        size = rows[0]["total_bytes"]
+        empty = {"network": {"rx_bytes": 0}, "targets": {"104": {"read_bytes": 0}}}
+        read = {"network": {"rx_bytes": size}, "targets": {"104": {"read_bytes": size}}}
+        args = SimpleNamespace(run_id="ior-test", mode="pilot", resume=False, probe=Path("/probe"),
+                               darshan=Path("/libdarshan.so"), dxt_validator=Path("/validator"))
+        config = run_ior.throttle.load_config(run_ior.throttle.DEFAULT_CONFIG)
+        stop = run_ior.RunControl()
+        hosts = ("colva1", "colva2", "colva3", "colva4")
+        limits = {host: {"/dev/test": 100} for host in hosts}
+
+        def cases(plan, _pools, _original, _allowed, namespace, _session, _stop, completed):
+            for row in plan:
+                if run_ior.case_key(row) not in completed:
+                    yield row, namespace, namespace / "input"
+
+        def fake_run(command, *, artifacts, **_):
+            if command[0] == "mpirun":
+                (artifacts / "darshan/ior.darshan").touch()
+            return '{"valid": true}'
+
+        def pause_probe(*_):
+            stop.reason = "Ctrl+Q"
+            return {}
+
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(run_ior, "RESULTS", Path(folder) / "results"), \
+                patch.object(run_ior, "SHARED", Path(folder) / "shared"), \
+                patch.object(run_ior, "check_space") as space, \
+                patch.object(run_ior, "phased_cases", side_effect=cases), \
+                patch.object(run_ior, "ctl", return_value="1 Default 104\n"), \
+                patch.object(pool_layout, "move_targets") as restore, \
+                patch.object(run_ior.throttle, "desired", return_value=limits), \
+                patch.object(run_ior.throttle, "change") as change, \
+                patch.object(run_ior, "verify_probe") as probe, \
+                patch.object(run_ior, "cache_drop"), \
+                patch.object(run_ior, "counters", side_effect=[empty, read] * 2), \
+                patch.object(run_ior, "run", side_effect=fake_run), \
+                patch.object(run_ior, "verify_summary", return_value={}), \
+                patch.object(run_ior, "verify_placement"), \
+                patch.object(run_ior, "actual_files", return_value=[Path("/mock/input.00000000")]):
+            run_ior.RESULTS.mkdir()
+            run_ior.SHARED.mkdir()
+            probe_attempts = iter([lambda: {}, pause_probe, lambda: {}])
+            probe.side_effect = lambda *_: next(probe_attempts)()
+            run_ior.execute(args, config, rows, {}, {"ssd": {}}, "eth0", {104: 1}, {104: {1}}, stop)
+            output = run_ior.RESULTS / args.run_id
+            first = output / "case-00000/result.json"
+            partial = output / "case-00001/result.json"
+            self.assertEqual(json.loads(first.read_text())["status"], "validated")
+            self.assertEqual(json.loads(partial.read_text())["status"], "interrupted")
+            self.assertEqual(json.loads((output / "restoration.json").read_text())["outcome"], "paused")
+            self.assertEqual([call.args[0] for call in change.call_args_list[-4:]],
+                             [{host: limits[host]} for host in hosts])
+            args.resume = True
+            run_ior.execute(args, config, rows, {}, {"ssd": {}}, "eth0", {104: 1}, {104: {1}},
+                            run_ior.RunControl())
+            self.assertEqual(space.call_args.args[1], [rows[1]])
+            self.assertEqual(restore.call_count, 2)
+            resumed = next(output.glob("sessions/session-*/case-00001/result.json"))
+            self.assertEqual(json.loads(resumed.read_text())["status"], "validated")
+            self.assertEqual(json.loads(partial.read_text())["status"], "interrupted")
+            self.assertEqual([r["rep"] for r in json.loads((output / "timings.json").read_text())],
+                             [1, 2])
 
     def test_pool_move_routes_non_default_sources_through_default(self):
         before = "1 Default 401\n3 hdd 101\n21 hdd_A_fast\n23 hdd_A_mixed 201\n"
@@ -174,6 +271,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_mixed_phase_precedes_fast_and_slow(self):
         rows = [{"cell": "hdd_A", "condition": condition, "operation": "write",
+                 "media": "hdd", "ratio": None, "case_id": "test", "rep": 1,
                  "processes": 1, "total_bytes": 1024**3} for condition in "FSD"]
         rows[2].update(plan_ior.case(4096, "random", "read", processes=8,
                                      data=100 * plan_ior.MIB))
@@ -195,7 +293,8 @@ class RunnerTests(unittest.TestCase):
 
             ctl.side_effect = entryinfo
             root = Path(folder)
-            cases = list(run_ior.phased_cases(rows, pools, original, {}, root, root))
+            cases = list(run_ior.phased_cases(rows, pools, original, {}, root, root,
+                                             run_ior.RunControl()))
             self.assertEqual(cases[0][1].name, "hdd_A_mixed")
             staging_command = run.call_args.args[0]
             self.assertEqual(staging_command[staging_command.index("-t") + 1], str(512 * 1024))

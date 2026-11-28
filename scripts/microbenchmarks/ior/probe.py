@@ -38,10 +38,10 @@ def main():
     out = {}
     for target in payload["targets"]:
         host, mount = target["host"], target["mount"]
-        command = shlex.join(("sudo", "-n", "sh", "-c", SCRIPT, "probe",
+        command = shlex.join(("sudo", "-n", "timeout", "-k", "5s", "60s", "sh", "-c", SCRIPT, "probe",
                               mount, rw, str(row["transfer_bytes"])))
-        result = subprocess.run(["ssh", "-o", "BatchMode=yes", host, command],
-                                capture_output=True, text=True, check=True, timeout=180)
+        result = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, command],
+                                capture_output=True, text=True, check=True, timeout=90)
         data = json.loads(result.stdout)
         jobs = data.get("jobs", [])
         if len(jobs) != 1 or jobs[0].get("error") != 0:

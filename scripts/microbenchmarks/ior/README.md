@@ -41,8 +41,35 @@ keeps results and IOR data, applies cap conditions, drops caches on anjuna2
 and all four colvas, records local IOR output/summary, Darshan logs, placement,
 NIC/device counters and timings, and clears/restores saved pool membership
 afterward. A failure stops the run; inspect `restoration.json` and live state.
-It currently does **not** resume interrupted studies or automatically remove
-its retained data. Preserve it until manually reviewed.
+
+### Pause and continue across reservations
+
+- Press **Ctrl+Q** in the runner's tmux pane to pause. If tmux intercepts the
+  binding, send it from another shell with `tmux send-keys -t %PANE C-q`
+  (replace `%PANE` with the pane ID), or send `kill -TERM` to the Python
+  runner's PID. Ctrl+C also requests a pause. The runner stops local IOR and
+  lets an in-flight remote probe or pool operation finish before cleanup.
+- Use `--deadline 4` for four hours from launch (fractional hours are allowed).
+  The runner starts pausing **10 minutes before** that time for cleanup.
+  Leave the reservation active until `restoration.json` reports
+  `"status": "restored"`. `SIGKILL` cannot run cleanup.
+- Continue with the **same run ID, mode and baseline file**, plus `--resume`.
+  For example, with four hours left in the second reservation:
+
+```sh
+python3 scripts/microbenchmarks/ior/run_ior.py --mode full --run-id ior-full-01 \
+  --darshan /usr/local/lib/libdarshan.so.0.0.0 \
+  --pool-state "$HOME/fsd-ior-pool-state.json" --reserved \
+  --resume --deadline 4
+```
+
+For the first reservation, use the same command without `--resume` and with
+that reservation's remaining hours. Resume requires a matching saved plan and
+pool IDs, successful previous restoration, live baseline membership, and no
+existing bandwidth caps. Validated cases are skipped; unfinished cases are
+retried with fresh inputs and outputs as needed. The original artifacts stay
+in place, later attempts go under `sessions/`, and `timings.json` combines
+validated timings across reservations.
 
 Two bundled safety helpers run automatically:
 
