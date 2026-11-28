@@ -8,9 +8,9 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 - Added an offline IOR matrix planner for 28 cases and a 120-run pilot, plus
   a clearly qualified pilot-based runtime estimator.
-- Added an IOR runner for pre-created pools with mandatory external cap-probe
-  and DXT-validation interfaces; these helpers and live validation remain
-  outstanding. No benchmark was launched.
+- Added an IOR runner for pre-created pools and bundled cap-probe and
+  DXT-validation helpers; live validation remains outstanding. No benchmark
+  was launched.
 
 ## 2026-11-28 — Narrow FSD ratios and IOR plan
 

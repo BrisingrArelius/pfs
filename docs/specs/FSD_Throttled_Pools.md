@@ -799,9 +799,9 @@ There are **28 profile/process/size cases × 2 media × (1 F + 4 S + 4 D)
 failed attempts and the selected 120-run pilot. The offline
 [`plan_ior.py`](../../scripts/microbenchmarks/ior/plan_ior.py) prints both
 matrices and offers a qualified pilot-timing estimate. The
-[`run_ior.py`](../../scripts/microbenchmarks/ior/run_ior.py) runner requires
-site-specific cap-probe and DXT-validation helpers that are not yet supplied;
-its safety, IOR geometry and synchronization require live validation.
+[`run_ior.py`](../../scripts/microbenchmarks/ior/run_ior.py) runner includes
+cap-probe and DXT-validation helpers; its safety, IOR geometry and
+synchronization require live validation.
 
 After the rerun, §8.2's table is recomputed as S/F and D/F ratios, and every
 hypothesis's IOR evidence is updated.

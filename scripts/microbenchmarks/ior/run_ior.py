@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Run the FSD IOR matrix against pre-created, exclusively reserved pools.
-
-Requires a site-specific probe executable; see README.md. Never writes raw disks.
-"""
+"""Run the FSD IOR matrix against pre-created, exclusively reserved pools."""
 import argparse
 import fcntl
 import importlib.util
@@ -12,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import signal
 import socket
 import subprocess
@@ -30,7 +28,7 @@ SHARED = Path("/mnt/beegfs/pfs")
 RESULTS = ROOT / "results/microbenchmarks/runs"
 
 
-def run(argv, timeout=3600, env=None):
+def run(argv, timeout=3600, env=None, artifacts=None):
     proc = subprocess.Popen([str(v) for v in argv], stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, env=env, start_new_session=True)
     try:
@@ -45,6 +43,9 @@ def run(argv, timeout=3600, env=None):
         except ProcessLookupError:
             pass
         raise
+    if artifacts:
+        (artifacts / "stdout.txt").write_bytes(out)
+        (artifacts / "stderr.txt").write_bytes(err)
     if proc.returncode:
         raise RuntimeError(f"command failed {argv}: {err.decode(errors='replace')[-1200:]}")
     return out.decode(errors="replace")
@@ -143,7 +144,7 @@ def verify_probe(path, row, config, resolved):
     """Require independent helper to measure each selected target this run."""
     target_map = throttle.desired(config, row["cell"], row["condition"], row["ratio"] or 1, resolved)
     payload = {"row": row, "target_rates": target_map}
-    completed = subprocess.run([str(path)], input=json.dumps(payload), text=True,
+    completed = subprocess.run([sys.executable, str(path)], input=json.dumps(payload), text=True,
                                capture_output=True, check=True, timeout=900)
     data = json.loads(completed.stdout)
     expected = {str(t["id"]): target_map[t["host"]][resolved[t["id"]]]
@@ -167,11 +168,13 @@ def preflight(args, config):
     for path in (args.probe, args.darshan, args.pool_state):
         if not path.is_file():
             raise RuntimeError(f"missing required file: {path}")
-    if not os.access(args.probe, os.X_OK):
-        raise RuntimeError("probe helper must be executable")
+    for command in ("ior", "mpirun", "darshan-parser", "darshan-dxt-parser", "ssh"):
+        if not shutil.which(command):
+            raise RuntimeError(f"required executable not found: {command}")
     run(["sudo", "-n", "true"], 15)
     for host in HOSTS:
         ssh(host, "sudo", "-n", "true")
+        ssh(host, "sh", "-c", "command -v fio >/dev/null && command -v dd >/dev/null")
     pools = {m: throttle.verify_pool(config, m + "_A") for m in plan_ior.MEDIA}
     resolved = {m: throttle.resolve_devices(config, m + "_A") for m in plan_ior.MEDIA}
     route = run(["ip", "route", "get", socket.gethostbyname("colva1")])
@@ -181,15 +184,32 @@ def preflight(args, config):
     return pools, resolved, match.group(1)
 
 
+def check_space(config, rows):
+    """Conservative per-target allowance; files are retained after execution."""
+    for media in plan_ior.MEDIA:
+        selected = [r for r in rows if r["media"] == media]
+        writes = sum(r["total_bytes"] for r in selected if r["operation"] == "write")
+        staged = sum(size for _, size in {(r["processes"], r["total_bytes"])
+                     for r in selected if r["operation"] == "read"})
+        # Allow for filesystem overhead, skew and the temporary probe file.
+        need = (writes + staged) // 4 * 2 + 2 * 1024**3
+        for target in config["cells"][media + "_A"]["targets"]:
+            text = ssh(target["host"], "df", "-B1", "--output=avail", target["mount"])
+            try:
+                available = int(text.splitlines()[-1].strip())
+            except (ValueError, IndexError):
+                raise RuntimeError(f"cannot determine free space for target {target['id']}")
+            if available < need:
+                raise RuntimeError(f"target {target['id']}: {available} free, need {need} bytes")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("pilot", "full"), required=True)
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--probe", type=Path, required=True,
-                        help="executable measuring selected targets under their actual caps")
+    parser.add_argument("--probe", type=Path, default=Path(__file__).with_name("probe.py"))
     parser.add_argument("--darshan", type=Path, required=True)
-    parser.add_argument("--dxt-validator", type=Path, required=True,
-                        help="executable validating DXT logs, op counts and bytes")
+    parser.add_argument("--dxt-validator", type=Path, default=Path(__file__).with_name("validate_dxt.py"))
     parser.add_argument("--pool-state", type=Path, required=True)
     parser.add_argument("--reserved", action="store_true",
                         help="confirm all involved hosts and disks are exclusively reserved")
@@ -198,8 +218,8 @@ def main():
         parser.error("--reserved is required; cache drops affect whole hosts")
     if not re.fullmatch(r"ior-[A-Za-z0-9_-]+", args.run_id):
         parser.error("run ID must start with ior- and contain only letters, digits, _ or -")
-    if not args.dxt_validator.is_file() or not os.access(args.dxt_validator, os.X_OK):
-        parser.error("--dxt-validator must be an executable file")
+    if not args.dxt_validator.is_file():
+        parser.error("--dxt-validator must exist")
     config = throttle.load_config(throttle.DEFAULT_CONFIG)
     rows = plan_ior.plan(args.mode == "pilot")
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -212,6 +232,10 @@ def main():
             for host in hosts:
                 if any(throttle.properties(host)[p] for p in throttle.PROPERTIES):
                     raise RuntimeError(f"{host}: existing service caps; refusing to take ownership")
+        check_space(config, rows)
+        def terminate(_signum, _frame):
+            raise KeyboardInterrupt("received termination signal")
+        signal.signal(signal.SIGTERM, terminate)
         execute(args, config, rows, pools, devices, interface)
 
 
@@ -253,7 +277,7 @@ def execute(args, config, rows, pools, devices, interface):
             started = time.monotonic()
             command = ior_command(stage_row, base, summary, prepare=True)
             write_json(staging / "command.json", command)
-            (staging / "stdout.txt").write_text(run(command, timeout=86400))
+            run(command, timeout=86400, artifacts=staging)
             verify_summary(summary, stage_row)
             files = actual_files(base, row["processes"])
             evidence = {}
@@ -261,16 +285,23 @@ def execute(args, config, rows, pools, devices, interface):
             write_json(staging / "placement.json", evidence)
             write_json(staging / "timing.json", {"elapsed_seconds": time.monotonic() - started})
             staged[key] = base
+        previous_media = None
         for index, row in enumerate(rows):
+            print(f"{index + 1}/{len(rows)} {row['media']} {row['condition']} "
+                  f"ratio={row['ratio']} {row['case_id']}", flush=True)
             folder = output / f"case-{index:05d}"
             folder.mkdir()
             started = time.monotonic()
             record = {**row, "status": "started"}
             write_json(folder / "result.json", record)
             try:
+                if previous_media is not None and previous_media != row["media"]:
+                    old = throttle.desired(config, previous_media + "_A", "F", 1, devices[previous_media])
+                    throttle.change(old, clear=True)
                 target_map = throttle.desired(config, row["cell"], row["condition"],
                                               row["ratio"] or 1, devices[row["media"]])
                 throttle.change(target_map)
+                previous_media = row["media"]
                 probe = verify_probe(args.probe, row, config, devices[row["media"]])
                 write_json(folder / "probe.json", probe)
                 cache_drop()
@@ -283,13 +314,27 @@ def execute(args, config, rows, pools, devices, interface):
                 write_json(folder / "command.json", cmd)
                 logs = folder / "darshan"
                 logs.mkdir()
-                env = os.environ.copy()
-                env.update({"LD_PRELOAD": str(args.darshan.resolve()),
-                            "DARSHAN_LOG_PATH": str(logs.resolve()),
-                            "DXT_ENABLE_IO_TRACE": "1"})
-                (folder / "stdout.txt").write_text(run(cmd, timeout=86400, env=env))
+                config_file = folder / "darshan.conf"
+                config_file.write_text("MOD_ENABLE POSIX,DXT_POSIX\nMODMEM 512\n"
+                                       "MAX_RECORDS 65536 POSIX,DXT_POSIX\n")
+                env = {k: v for k, v in os.environ.items()
+                       if not k.startswith(("DARSHAN_", "DXT_")) and k != "LD_PRELOAD"}
+                # Instrument IOR ranks, not the mpirun process itself.
+                cmd[3:3] = ["env", f"LD_PRELOAD={args.darshan.resolve()}",
+                            f"DARSHAN_LOGFILE={(logs / 'ior.darshan').resolve()}",
+                            f"DARSHAN_CONFIG_PATH={config_file.resolve()}",
+                            "DXT_ENABLE_IO_TRACE=1"]
+                write_json(folder / "command.json", cmd)
+                run(cmd, timeout=86400, env=env, artifacts=folder)
                 after = counters(config, row["cell"], devices[row["media"]], interface)
                 write_json(folder / "counters.json", {"before": before, "after": after})
+                field = "read_bytes" if row["operation"] == "read" else "written_bytes"
+                moved = sum(after["targets"][k][field] - before["targets"][k][field]
+                            for k in before["targets"])
+                direction = "rx_bytes" if row["operation"] == "read" else "tx_bytes"
+                network = after["network"][direction] - before["network"][direction]
+                if min(moved, network) < .8 * row["total_bytes"]:
+                    raise RuntimeError(f"insufficient observed backend/network traffic: {moved}, {network}")
                 native = verify_summary(summary, row)
                 files = actual_files(base, row["processes"])
                 placement = {}
@@ -298,8 +343,9 @@ def execute(args, config, rows, pools, devices, interface):
                 log_files = sorted(str(p) for p in logs.glob("*.darshan"))
                 if not log_files:
                     raise RuntimeError("Darshan produced no logs")
-                check = subprocess.run([str(args.dxt_validator)],
-                    input=json.dumps({"row": row, "logs": log_files, "summary": native}),
+                check = subprocess.run([sys.executable, str(args.dxt_validator)],
+                    input=json.dumps({"row": row, "logs": log_files, "summary": native,
+                                      "files": [str(f) for f in files]}),
                     text=True, capture_output=True, check=True, timeout=600)
                 validation = json.loads(check.stdout)
                 if validation.get("valid") is not True:

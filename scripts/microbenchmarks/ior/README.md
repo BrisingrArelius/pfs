@@ -2,9 +2,8 @@
 
 `run_ior.py` executes IOR and records per-case timings for the estimator. It
 requires pre-created, exclusively reserved FSD A pools and their previously saved
-baseline pool-state file. **Not yet live validated**: do not use for production
-results until the site-specific probe and DXT validator below are implemented
-and the complete safety and restoration flow has been reviewed on the cluster.
+baseline pool-state file. **Not yet live validated**: test compatibility and the
+complete safety and restoration flow on the cluster before a full campaign.
 
 ```sh
 python3 scripts/microbenchmarks/ior/plan_ior.py pilot > pilot-plan.json
@@ -17,8 +16,7 @@ The actual runner interface (not a dry run):
 
 ```sh
 python3 scripts/microbenchmarks/ior/run_ior.py --mode pilot --run-id ior-pilot-01 \
-  --probe /path/to/probe-helper --dxt-validator /path/to/dxt-validator \
-  --darshan /path/to/libdarshan.so --pool-state /path/to/fsd-pool-state.json --reserved
+  --darshan /path/to/mpi-enabled/libdarshan.so --pool-state /path/to/fsd-pool-state.json --reserved
 python3 scripts/microbenchmarks/ior/plan_ior.py estimate \
   results/microbenchmarks/runs/ior-pilot-01/timings.json
 ```
@@ -33,25 +31,26 @@ afterward. A failure stops the run; inspect `restoration.json` and live state.
 It currently does **not** resume interrupted studies or automatically remove
 its retained data. Preserve it until manually reviewed.
 
-Two site-specific safety helpers are mandatory and **are not included**:
+Two bundled safety helpers run automatically:
 
-- `--probe` reads JSON `{"row": ..., "target_rates": {host: {device: bytes_per_second}}}`
-  on stdin and returns a JSON object mapping every target ID (string) to its
-  independently measured rate in bytes/s. It must safely measure each selected
-  target under the storage-service cgroup, using the workload access pattern,
-  without destructive raw-device writes. The runner checks the returned values
-  are within 10% of caps. This check alone cannot establish significance of
-  a 1.1:1 separation.
-- `--dxt-validator` reads JSON `{"row": ..., "logs": [...], "summary": ...}`
-  on stdin and returns `{"valid": true}` only after checking DXT completeness,
-  operation counts and actual transferred bytes against aggregate counters.
-  Any other result or nonzero exit fails the run.
+- `probe.py` creates a private 64 MiB probe file on each selected target mount,
+  fills it and runs 30 seconds of direct FIO with the case's transfer size and
+  pattern. Only the FIO process is moved into the BeeGFS storage-service cgroup;
+  its parent removes the temporary file. The runner checks rates are within
+  10% of caps. This can fail for workloads that cannot reach the cap, especially
+  random HDD I/O. One probe per target is run sequentially before each case,
+  and the check alone cannot establish significance of a 1.1:1 separation.
+- `validate_dxt.py` compares selected IOR files' aggregate POSIX counters with
+  DXT op counts and bytes and checks expected geometry. Incomplete or missing
+  records fail the run. The Darshan runtime must be MPI-enabled and compatible
+  with the installed IOR/MPI, and Darshan utilities must be on PATH.
 
-The helpers must independently perform these checks; never use a stub that
-returns expected values. The tool currently does not independently verify
-workload noise, counter-derived cache effectiveness, IOR random geometry,
-fsync semantics or trace correctness beyond the validator contract. Those gaps
-must be closed before treating a pilot as scientifically valid.
+The runner checks that both client network and backend-device byte counters
+increase by at least 80% of requested data. It cannot establish the absence of
+other workload noise or validate actual random-offset geometry or fsync timing.
+Inspect traces and IOR semantics before treating the pilot as scientifically
+valid. `--probe` and `--dxt-validator` can override the bundled helpers; never
+replace them with stubs that return expected values.
 
 The full plan is 28 cases × two media × nine F/S/D conditions × three reps =
 1,512 runs. Four-target A pools, 512 KiB stripe chunks, and 25 MiB/s fast
