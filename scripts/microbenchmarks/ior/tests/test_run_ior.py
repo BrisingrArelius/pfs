@@ -175,12 +175,17 @@ class RunnerTests(unittest.TestCase):
     def test_mixed_phase_precedes_fast_and_slow(self):
         rows = [{"cell": "hdd_A", "condition": condition, "operation": "write",
                  "processes": 1, "total_bytes": 1024**3} for condition in "FSD"]
+        rows[2].update(plan_ior.case(4096, "random", "read", processes=8,
+                                     data=100 * plan_ior.MIB))
         pools = {"hdd_A_fast": 21, "hdd_A_slow": 22, "hdd_A_mixed": 23}
         fast, slow, mixed = pool_layout.LAYOUT["hdd_A"]
         original = dict.fromkeys(fast + slow, 3)
         with tempfile.TemporaryDirectory() as folder, \
                 patch.object(pool_layout, "move_targets") as move, \
                 patch.object(run_ior, "wait_for_pool", return_value={}), \
+                patch.object(run_ior, "run") as run, \
+                patch.object(run_ior, "verify_summary"), \
+                patch.object(run_ior, "actual_files", return_value=[]), \
                 patch.object(run_ior, "ctl") as ctl:
             def entryinfo(*args):
                 if args[0] == "--getentryinfo":
@@ -192,6 +197,8 @@ class RunnerTests(unittest.TestCase):
             root = Path(folder)
             cases = list(run_ior.phased_cases(rows, pools, original, {}, root, root))
             self.assertEqual(cases[0][1].name, "hdd_A_mixed")
+            staging_command = run.call_args.args[0]
+            self.assertEqual(staging_command[staging_command.index("-t") + 1], str(512 * 1024))
             self.assertEqual({directory.name for _, directory, _ in cases[1:]},
                              {"hdd_A_fast", "hdd_A_slow"})
             self.assertEqual(move.call_args_list[0].args[-2], original | dict.fromkeys(mixed, 23))

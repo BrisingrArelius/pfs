@@ -789,9 +789,13 @@ launch runs:
 
 There are **28 profile/process/size cases × 2 media × (1 F + 4 S + 4 D)
 × 3 repetitions = 1,512 measured runs**. This excludes setup, verification,
-failed attempts and the selected 120-run pilot. The offline
+failed attempts and the separate **nine-run end-to-end pilot**. The pilot uses
+three repetitions each of a 100 MiB SSD mixed random read, a 1 GiB eight-rank
+HDD fast sequential write, and a 100 MiB SSD slow sequential read, with 4 MiB
+transfers throughout. The offline
 [`plan_ior.py`](../../scripts/microbenchmarks/ior/plan_ior.py) prints both
-matrices and offers a qualified pilot-timing estimate. The
+plans and offers a qualified estimate from a broader set of validated
+timings. The
 [`run_ior.py`](../../scripts/microbenchmarks/ior/run_ior.py) runner uses the
 separate A pools, stages per pool, and restores the saved target membership.
 See its [README](../../scripts/microbenchmarks/ior/README.md) for named pool

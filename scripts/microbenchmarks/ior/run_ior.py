@@ -336,18 +336,20 @@ def main():
 def phased_cases(rows, pools, original, allowed, namespace, output):
     order = random.Random(20261128)
     for conditions in ("D", "FS"):
+        phase_rows = [row for row in rows if row["condition"] in conditions]
+        if not phase_rows:
+            continue
+        phase_pools = sorted({(row["cell"], row["condition"]) for row in phase_rows})
         destination = original.copy()
-        for cell in sorted({row["cell"] for row in rows}):
-            for condition in conditions:
-                pool = pools[pool_layout.name(cell, condition)]
-                for target in pool_layout.LAYOUT[cell]["FSD".index(condition)]:
-                    destination[target] = pool
+        for cell, condition in phase_pools:
+            pool = pools[pool_layout.name(cell, condition)]
+            for target in pool_layout.LAYOUT[cell]["FSD".index(condition)]:
+                destination[target] = pool
         pool_layout.move_targets(ctl, throttle.parse_pools, throttle.ownership,
                                  destination, allowed)
-        phase_rows = [row for row in rows if row["condition"] in conditions]
         order.shuffle(phase_rows)
         directories = {}
-        for cell, condition in sorted({(row["cell"], row["condition"]) for row in phase_rows}):
+        for cell, condition in phase_pools:
             label = pool_layout.name(cell, condition)
             pool = pools[label]
             directory = namespace / label
@@ -376,8 +378,8 @@ def phased_cases(rows, pools, original, allowed, namespace, output):
             staging = output / f"stage-{label}-p{key[1]}-b{key[2]}"
             staging.mkdir()
             summary = staging / "summary.json"
-            stage_row = {**row, "transfer_bytes": min(4 * plan_ior.MIB,
-                         row["total_bytes"] // row["processes"]), "operation": "write"}
+            stage_row = {**row, "transfer_bytes": math.gcd(4 * plan_ior.MIB,
+                          row["total_bytes"] // row["processes"]), "operation": "write"}
             started = time.monotonic()
             command = ior_command(stage_row, base, summary, prepare=True)
             write_json(staging / "command.json", command)

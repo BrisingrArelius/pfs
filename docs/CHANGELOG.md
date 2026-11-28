@@ -4,6 +4,29 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-28 — Make the IOR pilot an end-to-end check
+
+- Replace the pilot matrix with three cases repeated three times. Cover both
+  pool phases, reads, writes, both media, and one- and eight-rank IOR.
+- Populate only the pools used by each phase. Keep the 1,512-run full plan.
+
+## 2026-11-28 — Repeat each IOR pilot case three times
+
+- Run three repetitions of each pilot combination, for 1,440 runs.
+
+## 2026-11-28 — Cross the full set of pilot parameters
+
+- Expand the pilot to 480 runs, covering reads and writes at both dataset
+  sizes, all three transfer sizes, both access patterns, and both rank
+  counts. Align the short eight-rank 4 MiB workload to 96 MiB and choose
+  an aligned transfer size for staging. The 1,512-run full plan is unchanged.
+
+## 2026-11-28 — Shorten the IOR pilot
+
+- Use 100 pilot runs at 4 KiB, 512 KiB and 4 MiB. Keep 100 MiB reads and
+  eight-rank I/O; omit 10 GiB and 256 KiB from the pilot. Earlier pilot
+  timings still work with the estimator.
+
 ## 2026-11-28 — Fix throttle verification
 
 - Compare each effective bandwidth cap map to the expected map for that

@@ -8,7 +8,7 @@ complete safety and restoration flow on the cluster before a full campaign.
 ```sh
 python3 scripts/microbenchmarks/ior/plan_ior.py pilot > pilot-plan.json
 python3 scripts/microbenchmarks/ior/plan_ior.py full > full-plan.json
-python3 scripts/microbenchmarks/ior/plan_ior.py estimate pilot-timings.json
+python3 scripts/microbenchmarks/ior/plan_ior.py estimate representative-timings.json
 python3 -m unittest discover -s scripts/microbenchmarks/ior/tests -v
 ```
 
@@ -30,8 +30,6 @@ Start the config A runner:
 python3 scripts/microbenchmarks/ior/run_ior.py --mode pilot --run-id ior-pilot-01 \
   --darshan /usr/local/lib/libdarshan.so.0.0.0 \
   --pool-state "$HOME/fsd-ior-pool-state.json" --reserved
-python3 scripts/microbenchmarks/ior/plan_ior.py estimate \
-  results/microbenchmarks/runs/ior-pilot-01/timings.json
 ```
 
 `--reserved` is an explicit confirmation of exclusive host/disk access; cache
@@ -72,10 +70,18 @@ The full plan is 28 cases × two media × nine F/S/D conditions × three reps =
 are intended. F is ratio-independent; its `ratio` is null. Other ratios are
 1.1, 1.3, 1.5 and 3. See `docs/specs/FSD_Throttled_Pools.md`.
 
-The pilot selects 12 of the 28 cases across both media, F and S/D at 1.1 and 3,
-one repetition: **120 runs**. It includes both operations, sequential/random,
-4 KiB through 4 MiB, one/eight ranks and 100 MiB/1 GiB/10 GiB. It is a
-timing/feasibility pilot, not the final three-repetition experiment.
+The pilot is an end-to-end check: **three cases, three repetitions each**.
+All use 4 MiB transfers:
+
+| Media and cap setting | Total data | Ranks | I/O |
+|---|---:|---:|---|
+| SSD mixed (3:1) | 100 MiB | 1 | Random read |
+| HDD fast | 1 GiB | 8 | Sequential write |
+| SSD slow (1.1:1) | 100 MiB | 1 | Sequential read |
+
+The pilot runs the same safeguards as the full matrix. The nine cases spend
+18 minutes on probes alone. Their timings are too sparse to estimate the full
+campaign.
 
 `estimate` accepts a JSON array of the planned run objects with additional
 `status: "validated"` and `elapsed_seconds` fields. Elapsed time must include
@@ -85,5 +91,5 @@ operation/medium/condition proxies for missing cases, scaling total elapsed
 linearly with bytes and using the nearest ratio. It lists each proxy and counts
 missing runs. This is **rough**, especially for HDD seeks, small I/O, fixed
 overhead and 8-process cases; it has no uncertainty interval and excludes
-one-off setup, preparation, restoration, failures and contingency. It cannot
-replace a measured pilot. Never mark an unverified timing as validated.
+one-off setup, preparation, restoration, failures and contingency. It
+requires representative measurements beyond the end-to-end pilot.

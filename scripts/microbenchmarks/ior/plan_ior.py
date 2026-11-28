@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan the FSD IOR experiment and estimate its duration from pilot timings.
+"""Plan the FSD IOR experiment and estimate its duration from measured timings.
 
 This tool is deliberately offline: it does not execute IOR, touch filesystems,
 change bandwidth limits or produce benchmark results.
@@ -41,39 +41,27 @@ def full_cases():
 
 
 def pilot_cases():
-    # Deliberate broad coverage, not a representative statistical sample.
-    rows = [
-        case(4096, "random", "read"), case(4096, "random", "write"),
-        case(4 * MIB, "sequential", "read"), case(4 * MIB, "sequential", "write"),
-        case(256 * 1024, "sequential", "read"),
-        case(512 * 1024, "sequential", "write"),
-        case(256 * 1024, "sequential", "read", 8),
-        case(4 * MIB, "sequential", "write", 8),
-        case(4096, "random", "read", data=100 * MIB),
-        case(4096, "random", "read", data=10 * 1024 * MIB),
-        case(4 * MIB, "sequential", "read", data=100 * MIB),
-        case(4 * MIB, "sequential", "read", data=10 * 1024 * MIB),
+    """Exercise both phases, both media, and the read, write, and MPI paths."""
+    return [
+        ("ssd", case(4 * MIB, "random", "read", data=100 * MIB), "D", 3.0),
+        ("hdd", case(4 * MIB, "sequential", "write", processes=8), "F", None),
+        ("ssd", case(4 * MIB, "sequential", "read", data=100 * MIB), "S", 1.1),
     ]
-    assert all(case_id(c) in {case_id(x) for x in full_cases()} for c in rows)
-    return rows
 
 
-def conditions(pilot=False):
-    ratios = (1.1, 3.0) if pilot else RATIOS
+def conditions():
     return [("F", None)] + [(condition, ratio) for condition in ("S", "D")
-                            for ratio in ratios]
+                            for ratio in RATIOS]
 
 
 def plan(pilot=False):
-    rows = []
-    for medium in MEDIA:
-        for c in pilot_cases() if pilot else full_cases():
-            for condition, ratio in conditions(pilot):
-                for rep in range(1, 2 if pilot else 4):
-                    rows.append({"media": medium, "cell": medium + "_A", **c,
-                                 "case_id": case_id(c), "condition": condition,
-                                 "ratio": ratio, "rep": rep})
-    return rows
+    profiles = pilot_cases() if pilot else [
+        (medium, workload, condition, ratio)
+        for medium in MEDIA for workload in full_cases() for condition, ratio in conditions()
+    ]
+    return [{"media": medium, "cell": medium + "_A", **workload,
+             "case_id": case_id(workload), "condition": condition, "ratio": ratio, "rep": rep}
+            for medium, workload, condition, ratio in profiles for rep in (1, 2, 3)]
 
 
 def estimate(records):
@@ -88,7 +76,7 @@ def estimate(records):
             raise ValueError("validated elapsed_seconds must be finite and positive")
         key = (row["media"], row["case_id"], row["condition"], row.get("ratio"))
         valid[key].append(elapsed)
-    definitions = {case_id(c): c for c in pilot_cases()}
+    definitions = {case_id(c): c for c in full_cases()}
     measurements = [(key, statistics.median(values)) for key, values in valid.items()
                     if key[1] in definitions]
     exact = proxied = 0
@@ -130,7 +118,7 @@ def estimate(records):
             "proxy_assumptions": dict(assumptions),
             "note": ("ROUGH: nearest measured profile/condition, linearly scaled by total bytes, "
                      "including fixed overhead. Ratios use nearest sampled value. No setup, staging, "
-                     "restoration, retry or contingency. Pilot has one repetition; no confidence interval.")}
+                     "restoration, retry or contingency. No confidence interval is computed.")}
 
 
 def main():
@@ -138,7 +126,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("pilot", "full"):
         sub.add_parser(name, help=f"print the {name} matrix as JSON")
-    estimate_parser = sub.add_parser("estimate", help="estimate from validated per-run timing JSON")
+    estimate_parser = sub.add_parser("estimate", help="estimate from representative validated timing JSON")
     estimate_parser.add_argument("timings", type=Path)
     args = parser.parse_args()
     if args.command == "estimate":
