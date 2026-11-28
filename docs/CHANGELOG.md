@@ -4,6 +4,15 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-28 — Expose IOR subprocess diagnostics
+
+- Include both output streams and the artifact directory in command failures
+  so MPI abort messages do not hide IOR diagnostics on stdout.
+- Check that all IOR targets are Online/Good on their expected hosts before
+  moving any pool targets.
+- Verify that BeeGFS can create a file with the full expected stripe after
+  each pool transition. Retry transient allocation failures before staging.
+
 ## 2026-11-28 — Name F/S/D pools
 
 - Added named fast, slow and mixed pool creation for both media and configs.

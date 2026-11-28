@@ -1,3 +1,4 @@
+import errno
 import json
 from pathlib import Path
 import sys
@@ -14,6 +15,57 @@ import validate_dxt
 
 
 class RunnerTests(unittest.TestCase):
+    def test_failed_command_surfaces_and_preserves_both_streams(self):
+        command = [sys.executable, "-c",
+                   "import sys; print('IOR diagnostic'); sys.exit('MPI abort')"]
+        with tempfile.TemporaryDirectory() as folder:
+            artifacts = Path(folder)
+            with self.assertRaises(RuntimeError) as failure:
+                run_ior.run(command, artifacts=artifacts)
+            self.assertIn("exit 1", str(failure.exception))
+            self.assertIn("stdout tail:\nIOR diagnostic", str(failure.exception))
+            self.assertIn("stderr tail:\nMPI abort", str(failure.exception))
+            self.assertEqual((artifacts / "stdout.txt").read_text(), "IOR diagnostic\n")
+            self.assertEqual((artifacts / "stderr.txt").read_text(), "MPI abort\n")
+
+    def test_target_health_requires_expected_host_and_online_good(self):
+        targets = [{"id": 306, "host": "colva3"}]
+        good = "  306  Online  Good  colva3 [ID: 3]\n"
+        run_ior.verify_target_health(good, targets)
+        for listing in (good.replace("Good", "Needs-resync"),
+                        good.replace("Online", "Offline"),
+                        good.replace("colva3", "colva4"), "", good + good):
+            with self.subTest(listing=listing), self.assertRaisesRegex(RuntimeError, "target 306"):
+                run_ior.verify_target_health(listing, targets)
+
+    def test_pool_readiness_retries_remote_error_and_partial_stripe(self):
+        create = tempfile.mkstemp
+        count = 0
+
+        def delayed_create(**kwargs):
+            nonlocal count
+            count += 1
+            if count == 1:
+                raise OSError(errno.EREMOTEIO, "Remote I/O error")
+            return create(**kwargs)
+
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(run_ior.tempfile, "mkstemp", side_effect=delayed_create), \
+                patch.object(run_ior.time, "sleep") as sleep, \
+                patch.object(run_ior, "ctl", side_effect=[" + 104 @ colva1",
+                                                         " + 104 @ colva1\n + 205 @ colva2"]):
+            root = Path(folder)
+            result = run_ior.wait_for_pool(root, {104, 205})
+            self.assertIn("205", result["entryinfo"])
+            self.assertEqual(sleep.call_count, 2)
+            self.assertEqual(list(root.iterdir()), [])
+
+    def test_pool_readiness_reports_persistent_remote_error(self):
+        with patch.object(run_ior.tempfile, "mkstemp",
+                          side_effect=OSError(errno.EREMOTEIO, "Remote I/O error")):
+            with self.assertRaisesRegex(RuntimeError, r"ssd_A_mixed.*104.*Remote I/O error"):
+                run_ior.wait_for_pool(Path("ssd_A_mixed"), {104}, timeout=0)
+
     def test_command_geometry_and_random(self):
         row = plan_ior.case(4096, "random", "write", processes=8)
         command = run_ior.ior_command(row, "/test/data", "/test/summary")
@@ -128,6 +180,7 @@ class RunnerTests(unittest.TestCase):
         original = dict.fromkeys(fast + slow, 3)
         with tempfile.TemporaryDirectory() as folder, \
                 patch.object(pool_layout, "move_targets") as move, \
+                patch.object(run_ior, "wait_for_pool", return_value={}), \
                 patch.object(run_ior, "ctl") as ctl:
             def entryinfo(*args):
                 if args[0] == "--getentryinfo":

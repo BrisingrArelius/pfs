@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the FSD IOR matrix using separate fast, slow and mixed pools."""
 import argparse
+import errno
 import fcntl
 import importlib.util
 import json
@@ -15,6 +16,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 
 import plan_ior
@@ -49,7 +51,14 @@ def run(argv, timeout=3600, env=None, artifacts=None):
         (artifacts / "stdout.txt").write_bytes(out)
         (artifacts / "stderr.txt").write_bytes(err)
     if proc.returncode:
-        raise RuntimeError(f"command failed {argv}: {err.decode(errors='replace')[-1200:]}")
+        details = [f"command failed (exit {proc.returncode}): {shlex.join(map(str, argv))}"]
+        if artifacts:
+            details.append(f"Full stdout and stderr: {artifacts}")
+        for label, data in (("stdout", out), ("stderr", err)):
+            tail = data.decode(errors="replace").strip()[-2000:]
+            if tail:
+                details.append(f"{label} tail:\n{tail}")
+        raise RuntimeError("\n".join(details))
     return out.decode(errors="replace")
 
 
@@ -133,13 +142,44 @@ def actual_files(base, n):
     return files
 
 
+def stripe_targets(info):
+    return {int(x) for x in re.findall(r"(?m)^\s*\+\s+(\d+)\s+@", info)}
+
+
 def verify_placement(files, expected_targets, evidence):
     for path in files:
         info = ctl("--getentryinfo", "--verbose", str(path))
-        ids = {int(x) for x in re.findall(r"(?m)^\s*\+\s+(\d+)\s+@", info)}
+        ids = stripe_targets(info)
         if ids != expected_targets:
             raise RuntimeError(f"{path}: actual targets {ids}, expected {expected_targets}")
         evidence[str(path)] = info
+
+
+def wait_for_pool(directory, expected_targets, timeout=120):
+    """Wait for this directory's metadata server to allocate the full stripe."""
+    started = time.monotonic()
+    while True:
+        try:
+            fd, probe = tempfile.mkstemp(prefix=".placement-check-", dir=directory)
+        except OSError as error:
+            if error.errno != errno.EREMOTEIO:
+                raise
+            detail = str(error)
+        else:
+            try:
+                os.close(fd)
+                info = ctl("--getentryinfo", "--verbose", probe)
+                actual = stripe_targets(info)
+                if actual == expected_targets:
+                    return {"elapsed_seconds": time.monotonic() - started, "entryinfo": info}
+                detail = f"allocated targets {sorted(actual)}"
+            finally:
+                Path(probe).unlink()
+        remaining = timeout - (time.monotonic() - started)
+        if remaining <= 0:
+            raise RuntimeError(f"{directory}: BeeGFS could not allocate targets "
+                               f"{sorted(expected_targets)} within {timeout}s: {detail}")
+        time.sleep(min(2, remaining))
 
 
 def verify_probe(path, row, config, resolved):
@@ -163,6 +203,15 @@ def verify_probe(path, row, config, resolved):
     return data
 
 
+def verify_target_health(listing, targets):
+    for target in targets:
+        target_id, host = target["id"], target["host"]
+        rows = re.findall(rf"(?m)^[ \t]*{target_id}[ \t]+(\S[^\n]*)$", listing)
+        if len(rows) != 1 or not re.match(rf"Online\s+Good\s+.*\b{re.escape(host)}\b", rows[0]):
+            state = "; ".join(rows) or "missing from target state listing"
+            raise RuntimeError(f"target {target_id} is not Online/Good on {host}: {state}")
+
+
 def preflight(args, config):
     if socket.gethostname().split(".")[0] != "anjuna2" or os.geteuid() == 0:
         raise RuntimeError("run as a non-root user on anjuna2")
@@ -181,10 +230,12 @@ def preflight(args, config):
     listing = ctl("--liststoragepools")
     names = pool_layout.named_pools(listing)
     members = throttle.parse_pools(listing)
+    states = ctl("--listtargets", "--nodetype=storage", "--longnodes", "--state")
     pools, devices, original, allowed = {}, {}, {}, {}
     for media in plan_ior.MEDIA:
         cell = media + "_A"
         selected = pool_layout.configuration(config, cell, "FS")
+        verify_target_health(states, selected["cells"][cell]["targets"])
         devices[media] = throttle.resolve_devices(selected, cell)
         original.update(pool_layout.baseline(args.pool_state, devices[media]))
         for condition, ids in zip("FSD", pool_layout.LAYOUT[cell]):
@@ -308,6 +359,10 @@ def phased_cases(rows, pools, original, allowed, namespace, output):
                     and re.search(r"Chunksize:\s*512K\b", info, re.I)
                     and re.search(r"Number of storage targets: desired: 4\b", info)):
                 raise RuntimeError(f"unexpected directory stripe: {info}")
+            expected = set(pool_layout.LAYOUT[cell]["FSD".index(condition)])
+            print(f"Checking placement readiness for {label} (pool {pool})", flush=True)
+            readiness = wait_for_pool(directory, expected)
+            write_json(output / f"readiness-{label}.json", readiness)
             directories[label] = directory
         staged = {}
         for row in phase_rows:
