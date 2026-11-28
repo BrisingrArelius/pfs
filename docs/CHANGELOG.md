@@ -4,6 +4,14 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-28 — Add wide default-pool baselines to the FSD spec
+
+- Add a wide default column beside the matched default in each config table:
+  A has 4 and 8 targets, and B has 6 and 12. The wide pools combine the
+  existing F and S memberships at the same per-target caps and stripe geometry.
+- Update application run counts and comparison figures. The existing IOR
+  baseline grid still uses matched D only.
+
 ## 2026-11-28 — Pause and resume IOR across reservations
 
 - Support Ctrl+Q, SIGINT, SIGTERM, and `--deadline HOURS` with a fixed

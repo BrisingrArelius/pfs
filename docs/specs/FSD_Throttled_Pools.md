@@ -3,9 +3,9 @@
 Status: **planned, nothing run yet** (written 2026-11-28).
 
 Purpose: a reusable procedure for measuring how **any** I/O workload behaves on
-a fast pool (F), a slow pool (S) and a mixed pool (D), on all-HDD and
-all-SSD media, across a sweep of fast:slow bandwidth ratios. An agent or person
-onboarding a new workload follows §1 to characterise it, then §2–§6 unchanged.
+a fast pool (F), a slow pool (S), and two mixed default pools (D and D-wide),
+on all-HDD and all-SSD media, across a sweep of fast:slow bandwidth ratios.
+Onboard each workload using §1, then follow §2–§6.
 The hardware, pool layouts and throttle values are fixed here. Workload-specific
 choices are recorded per workload, using the template in §1.4.
 
@@ -20,8 +20,8 @@ examples. They show how the guideline applies, but they are not its scope.
 | Step | Question | Sections | Main outputs |
 |---|---|---|---|
 | **1. Application I/O analysis** | What I/O does the workload do? | §1, §6.1 | workload record, P1–P15 per run |
-| **2. Application-level pool comparison** | How does the whole workload do on F vs S vs D, across configs and ratios? **How big is each gain, and when does it shrink?** | §2–§5, §6.2–§6.4 | K1–K11, Q1–Q5 |
-| **3. Per-file analysis and file split** | Which files care about fast storage? Does a deliberate F/S split of files beat D (and approach all-F)? **By how much, per fast byte?** | §7 | per-file profiles, split proposals, S1–S6, §7.7 numbers |
+| **2. Application-level pool comparison** | How does the workload do on F and S versus each mixed default, across configs and ratios? **How big is each gain, and when does it shrink?** | §2–§5, §6.2–§6.4 | K1–K11, Q1–Q5 |
+| **3. Per-file analysis and file split** | Which files care about fast storage? Does a deliberate F/S split beat either mixed default (and approach all-F)? **By how much, per fast byte?** | §7 | per-file profiles, split proposals, S1–S6, §7.7 numbers |
 | **4. Hypotheses, mapped to IOR** | *Why* does a pool or a split win? Does the IOR micro-benchmark evidence back that up? **What generic statements hold across workloads?** | §8 | hypothesis records, H1–H4, generic statements (§8.7) |
 
 Every gain reported in Steps 2 and 3 is **quantified** (§6.4): how large it is,
@@ -39,7 +39,7 @@ settle them on its own.
 ## 0. Rules for every workload
 
 1. A BeeGFS target belongs to **exactly one** storage pool at a time. F and S
-   coexist, but D reuses their targets and exists in a separate phase.
+   coexist. D and D-wide reuse their targets, so each runs in its own phase.
    Configurations A and B also share targets and run in separate phases.
 2. Pool membership only decides where **new** files go. Existing files keep
    their targets. Throttles are per **block device**, so they apply to every
@@ -142,8 +142,9 @@ block device and the storage service.
   reads and writes.
 
 Tooling: the [IOR runner](../../scripts/microbenchmarks/ior/run_ior.py)
-implements separate-pool config A transitions and projects each pool's cap map
-onto the device inventory before calling the shared throttle code. The
+implements the config A F, S, and matched-D transitions used by §8.4 and
+projects each pool's cap map onto the device inventory before calling the
+shared throttle code. The
 standalone [`throttle.py`](../../scripts/throttling/throttle.py) CLI still uses
 the earlier fixed-pool layout; its `--save-pools` command remains suitable for
 recording IOR's config A baseline. Other workload runners need their own
@@ -154,9 +155,8 @@ integration with the separate-pool procedure.
 Ratios: **1.1×, 1.3×, 1.5×, 3×**. The 3× point is an upper
 sensitivity case, not a claim that this difference is typical in clusters.
 
-**Decided: fix fast at 25 MiB/s and vary slow.** This keeps
-network headroom constant, and F runs are identical across ratios, so they run
-once per cell.
+**Decided: fix fast at 25 MiB/s and vary slow.** F runs are identical across
+ratios, so they are shared within each cell.
 
 | Ratio F:S | Fast cap | Slow cap | Slow cap (B/s) |
 |---|---|---|---|
@@ -167,11 +167,13 @@ once per cell.
 
 Fast cap in B/s: 26214400.
 
-**Network check (per workload):**
-`min(concurrent streams, targets in pool) × fast cap ≤ 0.6 × link`.
-The largest pool has 6 targets, so the worst case is 6 × 25 = 150 MiB/s,
-or 54% of 280 MiB/s. Measure client NIC traffic per run; the aggregate cap
-does not guarantee the network is never a bottleneck.
+**Network check (per workload):** compare the sum of the caps on the targets
+the workload can use concurrently against `0.6 × link` (168 MiB/s). Use the
+pool's total cap as an upper bound if concurrent placement is unknown. At
+1.1×, A's wide default totals about 191 MiB/s and B's about 286 MiB/s, which
+exceeds the measured 280 MiB/s link for B. Keep the same per-target caps in
+both defaults, measure NIC traffic, and flag network-limited results when
+interpreting pool-size effects.
 
 **Write caps:** the shared tool applies the same values as `wbps` for every
 condition, including read-only workloads. Clear both directions during untimed
@@ -220,52 +222,63 @@ Client: `anjuna2`, one 2.5 GbE link, about 280 MiB/s measured.
 ### 3.2 Configurations (locked)
 
 There are two **major** configs (HDD, SSD) and two **minor** configs (A, B).
-Each cell has separate F (all fast), S (all slow) and D (mixed) pools.
-D reuses F/S targets in a separate phase; A and B also overlap.
+Each cell has separate F (all fast) and S (all slow) pools, and two mixed
+default baselines. **D** matches the target count of F or S; **D-wide** doubles
+it to represent a user who leaves all of those OSTs available in one pool
+instead of assigning files to separate fast and slow pools.
 Create uniquely named pools `hdd_A_fast`, `hdd_A_slow`, `hdd_A_mixed`,
 `ssd_A_fast`, `ssd_A_slow`, `ssd_A_mixed`, and the corresponding six names
-with `B` in place of `A`. Overlapping pools must be empty when their targets
-belong to another phase; creating pool definitions does not duplicate targets.
-Use newly assigned IDs, not IDs assumed from an earlier listing.
+with `B` in place of `A`. Name the wide defaults `hdd_A_mixed_wide`,
+`ssd_A_mixed_wide`, `hdd_B_mixed_wide`, and `ssd_B_mixed_wide`. These are
+experiment pools that simulate unpooled placement; the shared BeeGFS `Default`
+(pool 1) is not the control. Overlapping pools must be empty when their
+targets belong to another phase. Use the recorded IDs from the live listing.
 
 **Config A: one target per host in F and S**
 
-| Media | F (4) | S (4) | D (4): fast · slow |
-|---|---|---|---|
-| HDD | 101, 201, 301, 401 | 102, 202, 302, 402 | 101, 201 · 302, 402 |
-| SSD | 104, 205, 305, 404 | 105, 206, 306, 405 | 104, 205 · 306, 405 |
+| Media | F (4) | S (4) | Matched default D (4): fast · slow | Wide default D-wide (8): fast · slow |
+|---|---|---|---|---|
+| HDD | 101, 201, 301, 401 | 102, 202, 302, 402 | 101, 201 · 302, 402 | 101, 201, 301, 401 · 102, 202, 302, 402 |
+| SSD | 104, 205, 305, 404 | 105, 206, 306, 405 | 104, 205 · 306, 405 | 104, 205, 305, 404 · 105, 206, 306, 405 |
 
 **Config B: original seeded selection**
 
-| Media | F (6) | S (6) | D (6): fast · slow | unused |
+| Media | F (6) | S (6) | Matched default D (6): fast · slow | Wide default D-wide (12): fast · slow |
 |---|---|---|---|---|
-| HDD | 101, 102, 204, 301, 401, 402 | 103, 202, 302, 303, 304, 403 | 101, 204, 301 · 202, 302, 303 | 201, 203 |
-| SSD | 104, 105, 206, 307, 404, 406 | 106, 107, 205, 305, 306, 407 | 104, 105, 206 · 107, 306, 407 | 405 |
+| HDD | 101, 102, 204, 301, 401, 402 | 103, 202, 302, 303, 304, 403 | 101, 204, 301 · 202, 302, 303 | 101, 102, 204, 301, 401, 402 · 103, 202, 302, 303, 304, 403 |
+| SSD | 104, 105, 206, 307, 404, 406 | 106, 107, 205, 305, 306, 407 | 104, 105, 206 · 107, 306, 407 | 104, 105, 206, 307, 404, 406 · 106, 107, 205, 305, 306, 407 |
 
 The B selection used Python `random.Random(20261128)`: sample twelve targets
 per medium in §3.1 order, assign the first six to F and the remaining six to
-S, then sample three from each for D. Unused targets remain outside experiment
-pools and unthrottled; 207 remains excluded.
+S, then sample three from each for D. The unused B targets (HDD 201 and 203;
+SSD 405) remain outside the experiment pools and unthrottled. Target 207
+remains excluded.
+
+Both defaults use the same fast:slow ratio and keep fast/slow assignments for
+shared targets. Keep the workload and file stripe count/chunk size fixed
+between them. The wider pool gives BeeGFS more eligible OSTs across files;
+with stripe count 4, a single file still uses four targets.
 
 ### 3.3 Confounds built into the configs (report them in every result)
 
-- **Pool size vs stripe count.** In config A each pool has 4 targets. With
+- **Pool size vs stripe count.** In config A each matched pool has 4 targets. With
   stripe 4, every file uses every target, and all concurrent streams share all
   of them. If a workload's stripe count is not 4, recompute the stripe
   composition before interpreting D.
-- **D stripe composition matters.** With stripe count 4, A files have two
+- **Stripe composition matters.** With stripe count 4, A's matched D files have two
   slow targets; B's D pool has only three fast targets, so every four-target
   stripe includes at least one slow target.
   Actual requests need not touch every stripe member; D ≈ S is a hypothesis,
-  not an assumed outcome. Record actual placement and access patterns.
+   not an assumed outcome. D-wide can place all four stripes on targets of
+   either class; record actual placement and access patterns.
 - **Config B is symmetric but wider than A:** F, S and D each have six
   targets, so the pool-aggregate ratio equals the per-target ratio. With
   stripe 4, each file uses only 4 of the 6 targets. A/B also change target
   membership and host distribution, so compare A and B only at the same
   per-target ratio.
 - **Uneven target fill** (e.g. 307 was 39% full while its siblings were at
-  1–5%) can bias BeeGFS's target choice in 6-target pools. Record each file's
-  real targets (§4 step 4).
+  1–5%) can bias BeeGFS's target choice when the pool is wider than the stripe.
+  Record each file's real targets (§4 step 4).
 
 ### 3.4 Pools and coordination
 
@@ -280,16 +293,18 @@ pools and unthrottled; 207 remains excluded.
 
 ## 4. Procedure per cell (major × minor), from the client
 
-F and S can coexist per cell; D uses overlapping targets in its own phase.
+F and S can coexist per cell; D and D-wide each use overlapping targets and
+run in separate phases.
 Complete A before B; runs are sequential because they share the client and link.
 
 1. **Preflight:** tracing works, the cache-drop helper works on every host, no
    other load, pool state recorded with `throttle.py --save-pools` before
    creating experiment pools, all throttles cleared.
-2. **D phase:** create the D pool, set its stripe, and stage its separate
-   inputs with caps cleared. Perform the D timed reads and writes for all ratios here.
-3. **F/S phase:** move the D targets back, create F and S pools, set their
-   stripes and stage separate F and S inputs. Perform their timed writes.
+2. **Default phases:** configure D, set the directory stripe, and stage its
+   inputs with caps cleared. Run all ratios. Then move the targets to D-wide
+   and repeat with separately staged inputs and the same stripe geometry.
+3. **F/S phase:** move the targets into F and S, set their stripes, and stage
+   separate F and S inputs. Perform their timed reads and writes.
 4. **Verify placement:** for every input file, list its real targets
    (`beegfs-ctl --getentryinfo`; the helper `file_targets` in
    `llm_workload_version2/env_v2.sh` parses the indented target lines
@@ -306,13 +321,13 @@ Complete A before B; runs are sequential because they share the client and link.
 
 ### 5.1 Full matrix (default for every workload)
 
-Per cell: **F × reps + (S + D) × ratios × reps**. With 4 ratios and 3 reps,
-that is **3 + 12 + 12 = 27 runs**, or **108 per workload** over 4 cells.
+Per cell: **F × reps + (S + D + D-wide) × ratios × reps**. With 4 ratios and
+3 reps, that is **3 + 12 + 12 + 12 = 39 runs**, or **156 per workload** over 4 cells.
 Repetitions describe variance, not significance. Order within a ratio is
 randomised.
 
 This assumes fast is fixed (§2.2). If the owner instead varies the fast cap, F
-runs per ratio too, giving 36 per cell.
+runs per ratio too, giving 48 per cell.
 
 ### 5.2 Reducing the matrix (when §1.3 says the full matrix is too long)
 
@@ -323,8 +338,8 @@ Cut in this order, and record the cut in the workload record:
 
 ### 5.3 Workloads with write phases
 
-A timed write needs write caps on. Perform D writes in the D pool phase, and
-F/S writes in the F/S phase; isolate or reset outputs between runs. A workload
+A timed write needs write caps on. Perform each write in its pool's phase;
+isolate or reset outputs between runs. A workload
 that writes and then reads its own output must read that invocation's output.
 
 ### 5.4 Extra axes: rank work imbalance and rank count (for §6.4)
@@ -387,19 +402,20 @@ client, network, server and media components. For workloads with asynchronous
 or threaded I/O, say so, since overlapping ops make per-op latency differ from
 wall-clock cost.
 
-Run tag: `<workload>_<hdd|ssd>_<A|B>_<F|S|D>_r<ratio>_rep<k>`.
+Run tag: `<workload>_<hdd|ssd>_<A|B>_<F|S|D|D-wide>_r<ratio>_rep<k>`.
 
-### 6.2 F vs S vs D comparison figures (every workload)
+### 6.2 Pool comparison figures (every workload)
 
-Draw one set per (workload, major, minor, ratio), with three groups in the
-order F, S, D and fixed colours everywhere. Show reps as dots and the median as
-the bar or line. Every figure writes its numbers to `compare_stats.json`. A
+Draw one set per (workload, major, minor, ratio), with four groups in the
+order F, S, D, D-wide and fixed colours everywhere. Show reps as dots and the
+median as the bar or line. Every figure writes its numbers to
+`compare_stats.json`. A
 panel with no data (for example write latency for a read-only workload) is
 drawn **empty with the label "no writes in this workload"**, never left out.
 
 | Fig | Metric | Definition |
 |---|---|---|
-| **K1** | Bandwidth, three panels: read, write, read+write | bytes moved / **slowest** rank's time in that phase (writes include `fsync`). Dashed lines: targets × cap, and the link. Native metric (e.g. samples/s) in a side panel. |
+| **K1** | Bandwidth, three panels: read, write, read+write | bytes moved / **slowest** rank's time in that phase (writes include `fsync`). Dashed lines: sum of the pool's target caps, and the link. Native metric (e.g. samples/s) in a side panel. |
 | **K2** | Read latency | box (IQR, whiskers p5–p95, log ms) of DXT read service times, pooled over reps; p50/p99 annotated with their spread across reps |
 | **K3** | Write latency | same, DXT write segments |
 | **K4** | Read+write latency | same, all DXT ops; read and write medians overlaid |
@@ -409,12 +425,12 @@ Figures across ratios and configs:
 
 | Fig | What it shows |
 |---|---|
-| **K6** | Ratio sweep: x = ratio (nominal and effective), y = phase time normalised to F, lines for S and D, one panel per cell |
-| **K7** | Latency vs ratio: p50 and p99 (read and write) for F, S, D |
+| **K6** | Ratio sweep: x = ratio (nominal and effective), y = phase time normalised to F, lines for S, D and D-wide, one panel per cell |
+| **K7** | Latency vs ratio: p50 and p99 (read and write) for F, S, D and D-wide |
 | **K8** | HDD vs SSD at the same minor config and ratio: K1 and K2 side by side |
 | **K9** | Throttle evidence: measured MB/s per target (from device counters) vs its cap, for every run; flag below 90% |
-| **K10** | D composition: number of S-class targets in each D file's stripe vs that file's I/O time |
-| **K11** | Cross-workload summary: S/F and D/F time at each ratio, one line per workload, so workloads can be compared directly |
+| **K10** | Mixed-pool composition: number of slow targets in each D and D-wide file's stripe vs that file's I/O time |
+| **K11** | Cross-workload summary: S/F, D/F and D-wide/F time at each ratio, one line per workload |
 
 ### 6.3 Acceptance checks per run (a failure means rerun; never drop it silently)
 
@@ -431,6 +447,8 @@ Figures across ratios and configs:
 Every place a pool (Step 2) or a split (Step 3) is faster must be reported
 with the numbers below, never as just "faster". T is the completion time of
 the I/O phase on the **slowest rank** (K1's definition), as the median over reps.
+At each ratio, report D-wide versus D within each cell to quantify the effect
+of more eligible OSTs. Report any F/S file-split gain against both defaults.
 
 **Gain metrics:**
 
@@ -563,8 +581,8 @@ fraction of files. Every split at a budget must respect it (±1 file).
 
 | Kind | Split | Notes |
 |---|---|---|
-| Baselines | all-F, all-S, D | from Step 2, plus all-F and all-S symlinked controls |
-| Naive | **random** | 3 seeds per budget; unlike D, whole files are placed fast or slow |
+| Baselines | all-F, all-S, D, D-wide | from Step 2, plus all-F and all-S symlinked controls |
+| Naive | **random** | 3 seeds per budget; whole files are placed fast or slow |
 | Naive | **largest files first** | fills the budget with size alone |
 | Naive | **hottest first** (most bytes read) | the usual tiering rule |
 | Nuanced | **sensitivity-ranked** | highest T_S/T_F per byte first (§7.1) |
@@ -584,7 +602,7 @@ split:          <name>
 budget:         <% bytes, % files on F>
 files on F:     <list>
 rationale:      <which §7.1 features drove it and why>
-predicted time: <vs all-F, all-S, D, with the arithmetic>
+predicted time: <vs all-F, all-S, D and D-wide, with the arithmetic>
 risk:           <what would make it fail>
 IOR evidence:   <profile(s) from §8.2 that support the rationale>
 ```
@@ -605,7 +623,7 @@ cut.
 |---|---|
 | **S1** | per-file feature heatmap (§7.1) |
 | **S2** | per-file T_F vs T_S scatter: distance above y = x is sensitivity; marker size = bytes; colour = rank |
-| **S3** | run time per split at each budget, normalised to all-F, with all-S and D as reference lines; reps as dots |
+| **S3** | run time per split at each budget, normalised to all-F, with all-S, D and D-wide as reference lines; reps as dots |
 | **S4** | per-rank time breakdown per split, stacked by file and coloured F/S, showing balance and the critical path |
 | **S5** | gain vs fast budget: one line per split strategy. The best split's curve is the Pareto front. |
 | **S6** | predicted vs measured time per split (from the §7.4 proposal), with the y = x line |
@@ -764,7 +782,8 @@ break.
 
 Use a reduced, IOR-only grid on config A for HDD and SSD, with separate F/S/D
 pools and all four §2.2 ratios. Stage separately for each pool; D and F/S run
-in different phases. Keep stripe count and chunk fixed (§1.4); reuse each F
+in different phases. D is the matched default; D-wide is outside this IOR
+baseline grid. Keep stripe count and chunk fixed (§1.4); reuse each F
 result across ratios. This is a proposed baseline grid, not an instruction to
 launch runs:
 
@@ -890,7 +909,7 @@ IOR data in §8.2; all need data and human review):
 | 1 | Which cap to vary | **Done:** fix F = 25 MiB/s, vary S |
 | 2 | Write caps | same value as the read cap in all timed conditions; cleared during staging |
 | 3 | Fast cap if HDD probes miss 25 MiB/s | report the effective ratio; lower the cap only if most HDDs miss it |
-| 4 | Config B pool sizes | six targets per pool vs A's four (stripe 4 < pool size in B); record each file's real targets |
+| 4 | Pool sizes | **Done:** A matched/wide defaults use 4/8 targets, B uses 6/12; record each file's real targets |
 | 5 | Matrix reductions | only by the §5.2 order, recorded per workload |
 | 6 | Generalise throttling and `plot_io.py` (writes) | throttle tool implemented; live verification and plot write support remain |
 | 7 | Step 3 fast budgets | 25%, 50% and 75% of bytes touched |
@@ -924,7 +943,7 @@ rank-count knob:      LOAD_CONFIG=TP1/TP2/TP4/TP8 (strong scaling, same checkpoi
 work-imbalance knob:  none in the workload; use the IOR stand-in (§5.4)
 natural imbalance:    W ≈ 1.0 (each rank reads 4 full files, P6)
 est. slowest run:     re-estimate at 8.33 MiB/s; no pilot yet
-matrix scope:         full (108 runs, ~18–36 h)
+matrix scope:         original matched-only plan (108 runs, ~18–36 h)
 write caps needed:    no
 ```
 Runtime model: per file ≈ 1.92 GB of payload striped over 4 targets plus
