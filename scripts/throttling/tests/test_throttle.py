@@ -82,6 +82,24 @@ class ThrottleTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 throttle.properties("colva1")
 
+    def test_verify_accepts_matching_caps_and_clear(self):
+        device = "/dev/nvme0n1"
+        for rate in (26214400, None):
+            with self.subTest(rate=rate):
+                expected = {p: {} if rate is None else {device: rate} for p in throttle.PROPERTIES}
+                limits = "" if rate is None else f"259:0 rbps={rate} wbps={rate}\n"
+                with patch.object(throttle, "properties", return_value=expected), \
+                        patch.object(throttle, "remote", side_effect=[
+                            "/system.slice/beegfs-storage.service", limits, "259:0"]):
+                    throttle.verify("colva1", expected, [device])
+
+    def test_verify_rejects_mismatched_write_cap(self):
+        expected = {p: {"/dev/nvme0n1": 26214400} for p in throttle.PROPERTIES}
+        actual = {**expected, "IOWriteBandwidthMax": {"/dev/nvme0n1": 100}}
+        with patch.object(throttle, "properties", return_value=actual):
+            with self.assertRaisesRegex(RuntimeError, r"IOWriteBandwidthMax.*100.*26214400"):
+                throttle.verify("colva1", expected, ["/dev/nvme0n1"])
+
     def test_restore_uses_per_target_baseline(self):
         config = {"cells": {"cell": {"targets": [{"id": 101}, {"id": 201}]}}}
         before = "1 Default 201\n3 hdd\n20 exp 101\n"

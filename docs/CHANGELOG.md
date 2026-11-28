@@ -4,6 +4,11 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-28 — Fix throttle verification
+
+- Compare each effective bandwidth cap map to the expected map for that
+  direction, fixing false failures when applying or clearing matching limits.
+
 ## 2026-11-28 — Expose IOR subprocess diagnostics
 
 - Include both output streams and the artifact directory in command failures

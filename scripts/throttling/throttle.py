@@ -87,8 +87,8 @@ def properties(host):
 def verify(host, expected, selected):
     actual = properties(host)
     for prop in PROPERTIES:
-        if actual[prop] != expected:
-            raise RuntimeError(f"{host}: {prop}: {actual[prop]} != expected {expected}")
+        if actual[prop] != expected[prop]:
+            raise RuntimeError(f"{host}: {prop}: {actual[prop]} != expected {expected[prop]}")
     group = remote(host, "systemctl", "show", "-P", "ControlGroup", SERVICE).strip()
     if not group.startswith("/") or ".." in group.split("/"):
         raise RuntimeError(f"{host}: invalid cgroup {group!r}")
