@@ -96,7 +96,7 @@ For each serialised phase:
 `time ≈ bytes_on_busiest_target / cap × contention`,
 where contention is between 1 and the number of streams sharing a target.
 Sum over the phases a rank performs in order. Do it for the slowest cap
-(2.5 MiB/s at 10×). If one slow run exceeds about 1 hour, reduce that workload's
+(8.33 MiB/s at 3×). If one slow run exceeds about 1 hour, reduce that workload's
 matrix (§5.2) before starting, not halfway through.
 
 ### 1.4 Workload record (fill one per workload)
@@ -115,7 +115,7 @@ native metric:        <e.g. samples/s>
 rank-count knob:      <how to run at 1/2/4/8 ranks, or "fixed at n">
 work-imbalance knob:  <how to give ranks unequal work, or "none: use IOR (§5.4)">
 natural imbalance:    <max/mean bytes per rank, from P6>
-est. slowest run:     <minutes at 2.5 MiB/s>
+est. slowest run:     <minutes at 8.33 MiB/s>
 matrix scope:         full | reduced (§5.2: which ratios / configs)
 write caps needed:    yes / no
 ```
@@ -156,7 +156,8 @@ throttle managers. Existing DLIO runners are unchanged and not yet integrated.
 
 ### 2.2 Ratios and caps
 
-Ratios: **1.5×, 2×, 4×, 10×**.
+Ratios: **1.1×, 1.3×, 1.5×, 3×**. The 3× point is an upper
+sensitivity case, not a claim that this difference is typical in clusters.
 
 **Decided: fix fast at 25 MiB/s and vary slow.** This keeps
 network headroom constant, and F runs are identical across ratios, so they run
@@ -164,10 +165,10 @@ once per cell.
 
 | Ratio F:S | Fast cap | Slow cap | Slow cap (B/s) |
 |---|---|---|---|
+| 1.1× | 25 MiB/s | 22.73 MiB/s | 23831273 |
+| 1.3× | 25 MiB/s | 19.23 MiB/s | 20164923 |
 | 1.5× | 25 MiB/s | 16.67 MiB/s | 17476267 |
-| 2× | 25 MiB/s | 12.5 MiB/s | 13107200 |
-| 4× | 25 MiB/s | 6.25 MiB/s | 6553600 |
-| 10× | 25 MiB/s | 2.5 MiB/s | 2621440 |
+| 3× | 25 MiB/s | 8.33 MiB/s | 8738133 |
 
 Fast cap in B/s: 26214400.
 
@@ -188,7 +189,10 @@ staging (rule 8).
    `wbps`, and no stale rule is on any other device.
 2. Probe each experiment device on its host for about 30 s, with direct I/O,
    **using the workload's dominant request size and pattern** (from §1.1). The
-   measured rate must be within ±10% of the cap.
+   measured rate must be within ±10% of the cap. This alone is insufficient
+   to distinguish a 1.1× ratio: repeat probes, report uncertainty and measured
+   fast/slow rates, and flag a comparison if the effective separation cannot be
+   resolved from probe noise. Do not infer it from the configured caps alone.
    *HDD risk:* random reads of a few hundred KiB reach only about 30–40 MB/s on
    a 7.2k drive, and less when streams share it. If a fast HDD misses
    25 MiB/s, record the **effective** ratio, and report it next to the nominal
@@ -313,7 +317,7 @@ runs per ratio too, giving 36 per cell.
 
 Cut in this order, and record the cut in the workload record:
 1. Drop config B (keep A, which has the cleanest layout).
-2. Keep ratios **4× and 10×** (the largest separations), and drop 1.5× and 2×.
+2. Keep ratios **1.5× and 3×** and drop 1.1× and 1.3×.
 3. Reduce to 2 reps, but never to 1.
 
 ### 5.3 Workloads with write phases
@@ -325,7 +329,7 @@ its own output must read the output from that invocation.
 ### 5.4 Extra axes: rank work imbalance and rank count (for §6.4)
 
 The ratio sweep (§5.1) gives axis (a). Two more axes show when a gain
-diminishes. Run them on a **reduced grid**: config A, ratios 4× and 10×, pools
+diminishes. Run them on a **reduced grid**: config A, ratios 1.5× and 3×, pools
 F, S and D, plus the best naive and best nuanced split from Step 3 once those
 exist. 3 reps.
 
@@ -499,7 +503,7 @@ makes the numbers transferable to other ratios and workloads.
 | **Q2** | G and R vs work imbalance W, equal-share vs work-weighted placement |
 | **Q3** | G, R and per-rank bandwidth vs rank count N; network-capped points hollow; extrapolation dashed |
 | **Q4** | fitted T0, I and φ per pool, split and workload (bar chart, with uncertainty from the reps) |
-| **Q5** | one-line summary per finding: gain at 4× and 10×, the asymptote, the knee ρ, the W at half gain, and the N at the plateau |
+| **Q5** | one-line summary per finding: gain at 1.5× and 3×, the asymptote, the knee ρ, the W at half gain, and the N at the plateau |
 
 Write all fitted values and summary numbers to `gains.json`, next to
 `compare_stats.json`.
@@ -595,7 +599,7 @@ control that shows whether nuance pays.
 
 ### 7.5 Matrix
 
-Start with config A (both majors), ratios **4× and 10×**, 3 reps, at each
+Start with config A (both majors), ratios **1.5× and 3×**, 3 reps, at each
 approved budget. That gives (3 naive + up to 6 nuanced + 2 symlinked controls)
 × budgets × 2 ratios × 3 reps per cell. Trim with the §5.2 order and record the
 cut.
@@ -677,7 +681,7 @@ claim:        <e.g. "D ≈ S because every 4-wide D stripe has an S member">
 mechanism:    <what in the I/O path causes it>
 workload evidence: <Step 1 features / Step 2–3 numbers, with figure IDs>
 IOR evidence: <profile(s) whose features match, and their S/F (or HDD/SSD) ratio>
-prediction:   <a number, e.g. "S/F ≈ 3.2× at nominal 4×">
+prediction:   <a number, e.g. "S/F ≈ 1.4× at nominal 1.5×">
 falsified if: <the measurement that would refute it>
 status:       proposed | supported | refuted | untested   (set by a human, §8.0)
 proposed_by:  <human name | agent>
@@ -763,15 +767,41 @@ break.
 
 ### 8.4 Throttled IOR rerun (planned; makes the mapping like-for-like)
 
-Run the IOR grid on the §3.2 pools (F, S, D conditions; both majors; config A) at the §2.2
-ratios, with the Step 2 rules (cache drops, verification gate, same stripe).
-Add:
-- **profiles at each onboarded workload's real op sizes** (e.g. 512 KiB and
-  ~28 MiB for the LLM eval read; 256 KiB and 512 KiB for the DLIO readers);
-- **fsync on every write profile**, so write numbers measure media;
-- **process counts matching workload concurrency** (1, 2, 8), so contention
-  appears in the reference too;
-- 3 reps, with Darshan DXT on.
+Use a reduced, IOR-only grid on config A for HDD and SSD, with F/S/D conditions
+and all four §2.2 ratios. Keep the stripe count and chunk fixed (§1.4); reuse
+each F result across ratios. This is a proposed baseline grid, not an instruction
+to launch runs:
+
+- **16 single-process profiles:** transfer sizes 4 KiB, 256 KiB, 512 KiB,
+  4 MiB × sequential/random × read/write.
+- **4 concurrency profiles:** repeat sequential read and write at 256 KiB and
+  4 MiB with 8 processes. Use one file per process and the same total logical
+  bytes per run as the single-process case. Other process counts, file sizes,
+  access patterns and 32 MiB transfers are not in this baseline.
+- **8 file-size cases:** for single-process reads, add 100 MiB and 10 GiB
+  each for 4 KiB and 4 MiB sequential and random transfers. The 1 GiB cases
+  above complete the three-size comparison. For random I/O, specify and
+  verify both address range and bytes transferred.
+- **1 GiB total logical I/O per measured phase unless specified otherwise**,
+  3 repetitions, Darshan DXT.
+  Prepare read data outside timing; isolate or reset write data per run. Record
+  actual transferred bytes and placement; random access is not assumed to
+  cover every byte exactly once.
+- Use IOR directly, not the legacy custom C workload. Verify that the installed
+  IOR version supports each requested random and multi-process profile and
+  record the command, actual I/O geometry and random seed. The legacy strided
+  and mixed-phase profiles are excluded rather than relabelled as IOR.
+- **Synchronize timed writes** and validate the chosen IOR fsync semantics;
+  capture cache drops, placement, device and network counters under Step 2.
+
+There are **28 profile/process/size cases × 2 media × (1 F + 4 S + 4 D)
+× 3 repetitions = 1,512 measured runs**. This excludes setup, verification,
+failed attempts and the selected 120-run pilot. The offline
+[`plan_ior.py`](../../scripts/microbenchmarks/ior/plan_ior.py) prints both
+matrices and offers a qualified pilot-timing estimate. The
+[`run_ior.py`](../../scripts/microbenchmarks/ior/run_ior.py) runner requires
+site-specific cap-probe and DXT-validation helpers that are not yet supplied;
+its safety, IOR geometry and synchronization require live validation.
 
 After the rerun, §8.2's table is recomputed as S/F and D/F ratios, and every
 hypothesis's IOR evidence is updated.
@@ -864,9 +894,9 @@ IOR data in §8.2; all need data and human review):
 | 6 | Generalise throttling and `plot_io.py` (writes) | throttle tool implemented; live verification and plot write support remain |
 | 7 | Step 3 fast budgets | 25%, 50% and 75% of bytes touched |
 | 8 | Step 3 proposals per workload | at most 6 nuanced splits, approved by a human (§7.4) |
-| 9 | Throttled IOR rerun scope (§8.4) | config A, both majors, ratios 4× and 10× first; add workload op sizes and 1/2/8 processes |
+| 9 | Throttled IOR rerun scope (§8.4) | reduced 28-case grid, config A, both media, all four ratios; pilot first |
 | 10 | Who reviews Step 3 splits and Step 4 hypotheses | the experiment owner; an agent only drafts |
-| 11 | Imbalance and rank-count axes (§5.4) | reduced grid: config A, 4× and 10×, W ∈ {1, 1.5, 2, 4}, N ∈ {1, 2, 4, 8} |
+| 11 | Imbalance and rank-count axes (§5.4) | reduced grid: config A, 1.5× and 3×, W ∈ {1, 1.5, 2, 4}, N ∈ {1, 2, 4, 8} |
 | 12 | Strong or weak scaling for axis (c) | strong for checkpoint reads, weak for training input; record per workload |
 | 13 | When a statement counts as generic (§8.7) | ≥ 2 workloads + IOR agreement + human approval |
 
@@ -892,7 +922,7 @@ rank-count knob:      LOAD_CONFIG=TP1/TP2/TP4/TP8 (strong scaling, same checkpoi
                       past TP8 the reads duplicate, so amplification is 2× at TP16; METHODS §4.2)
 work-imbalance knob:  none in the workload; use the IOR stand-in (§5.4)
 natural imbalance:    W ≈ 1.0 (each rank reads 4 full files, P6)
-est. slowest run:     re-estimate at 2.5 MiB/s (old estimate: 25–50 min at 2 MiB/s)
+est. slowest run:     re-estimate at 8.33 MiB/s; no pilot yet
 matrix scope:         full (108 runs, ~18–36 h)
 write caps needed:    no
 ```
@@ -929,8 +959,8 @@ at no cost (METHODS §4.1), so it is worth onboarding as a second layout.
 ### A.2 LLM restart read
 
 Same as A.1, but via `run/03_restart_read.sh`, reading 100% of the checkpoint
-(about 4.5× the bytes). The slowest run is about 2–4 h, so it uses the **§5.2
-reduction**: config A, ratios 4× and 10× (30 runs).
+(about 4.5× the bytes). Re-estimate runtime for the current caps before choosing
+the **§5.2 reduction**: config A, ratios 1.5× and 3× (30 runs).
 
 ### A.3 LLM checkpoint write (not yet built)
 

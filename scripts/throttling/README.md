@@ -13,11 +13,11 @@ From the repository root on the BeeGFS client:
 python3 scripts/throttling/throttle.py --save-pools
 
 # Offline preview using recorded device paths; no cluster access or changes.
-python3 scripts/throttling/throttle.py --cell hdd_A --condition D --ratio 4 --plan
+python3 scripts/throttling/throttle.py --cell hdd_A --condition D --ratio 1.5 --plan
 
 # Apply D, then switch to S without specifying the previous condition.
-python3 scripts/throttling/throttle.py --cell hdd_A --condition D --ratio 4
-python3 scripts/throttling/throttle.py --cell hdd_A --condition S --ratio 10
+python3 scripts/throttling/throttle.py --cell hdd_A --condition D --ratio 1.5
+python3 scripts/throttling/throttle.py --cell hdd_A --condition S --ratio 3
 
 # Remove caps and return selected cell's targets to saved original pools.
 python3 scripts/throttling/throttle.py --cell hdd_A --clear

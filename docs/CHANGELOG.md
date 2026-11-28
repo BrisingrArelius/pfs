@@ -4,6 +4,20 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-28 — IOR planning and timing pilot
+
+- Added an offline IOR matrix planner for 28 cases and a 120-run pilot, plus
+  a clearly qualified pilot-based runtime estimator.
+- Added an IOR runner for pre-created pools with mandatory external cap-probe
+  and DXT-validation interfaces; these helpers and live validation remain
+  outstanding. No benchmark was launched.
+
+## 2026-11-28 — Narrow FSD ratios and IOR plan
+
+- Changed the planned ratios to 1.1:1, 1.3:1, 1.5:1 and 3:1 at 25 MiB/s
+  fast; reduced the proposed IOR baseline to 20 profile/process cases and
+  updated dependent examples and reduced-scope selections.
+
 ## 2026-11-28 — Simplify F/S/D pool specification
 
 - Defined disjoint four-target A and eight-target B pools for each media type,
