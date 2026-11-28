@@ -7,10 +7,10 @@ import re
 LAYOUT = {
     "hdd_A": ((101, 201, 301, 401), (102, 202, 302, 402), (101, 201, 302, 402)),
     "ssd_A": ((104, 205, 305, 404), (105, 206, 306, 405), (104, 205, 306, 405)),
-    "hdd_B": ((101, 102, 204, 301, 401, 402), (103, 202, 302, 303),
-              (101, 102, 204, 103, 202, 303)),
-    "ssd_B": ((104, 105, 205, 206, 307, 404), (107, 306, 406, 407),
-              (205, 206, 307, 107, 306, 407)),
+    "hdd_B": ((101, 102, 204, 301, 401, 402), (103, 202, 302, 303, 304, 403),
+              (101, 204, 301, 202, 302, 303)),
+    "ssd_B": ((104, 105, 206, 307, 404, 406), (106, 107, 205, 305, 306, 407),
+              (104, 105, 206, 107, 306, 407)),
 }
 SUFFIXES = dict(zip("FSD", ("fast", "slow", "mixed")))
 
@@ -26,6 +26,7 @@ def configuration(base, cell, conditions):
     # Config B includes targets omitted by the earlier fixed-pool design.
     for target, host, mount, device in (
         (204, "colva2", "/mnt/hdd4", "/dev/sdd"),
+        (304, "colva3", "/mnt/hdd4", "/dev/sdd"),
         (107, "colva1", "/mnt/nvme3", "/dev/nvme3n1"),
     ):
         inventory.setdefault(target, dict(id=target, host=host, mount=mount, device=device))

@@ -237,13 +237,13 @@ Use newly assigned IDs, not IDs assumed from an earlier listing.
 
 **Config B: original seeded selection**
 
-| Media | F (6) | S (4) | D (6): fast · slow | unused |
+| Media | F (6) | S (6) | D (6): fast · slow | unused |
 |---|---|---|---|---|
-| HDD | 101, 102, 204, 301, 401, 402 | 103, 202, 302, 303 | 101, 102, 204 · 103, 202, 303 | 201, 203, 304, 403 |
-| SSD | 104, 105, 205, 206, 307, 404 | 107, 306, 406, 407 | 205, 206, 307 · 107, 306, 407 | 106, 305, 405 |
+| HDD | 101, 102, 204, 301, 401, 402 | 103, 202, 302, 303, 304, 403 | 101, 204, 301 · 202, 302, 303 | 201, 203 |
+| SSD | 104, 105, 206, 307, 404, 406 | 106, 107, 205, 305, 306, 407 | 104, 105, 206 · 107, 306, 407 | 405 |
 
-The B selection used Python `random.Random(20261128)`: sample ten targets
-per medium in §3.1 order, assign the first six to F and the remaining four to
+The B selection used Python `random.Random(20261128)`: sample twelve targets
+per medium in §3.1 order, assign the first six to F and the remaining six to
 S, then sample three from each for D. Unused targets remain outside experiment
 pools and unthrottled; 207 remains excluded.
 
@@ -258,8 +258,11 @@ pools and unthrottled; 207 remains excluded.
   stripe includes at least one slow target.
   Actual requests need not touch every stripe member; D ≈ S is a hypothesis,
   not an assumed outcome. Record actual placement and access patterns.
-- **Config B is asymmetric:** F has six targets and S four. A/B also change
-  target membership and host distribution, confounding pool-size comparisons.
+- **Config B is symmetric but wider than A:** F, S and D each have six
+  targets, so the pool-aggregate ratio equals the per-target ratio. With
+  stripe 4, each file uses only 4 of the 6 targets. A/B also change target
+  membership and host distribution, so compare A and B only at the same
+  per-target ratio.
 - **Uneven target fill** (e.g. 307 was 39% full while its siblings were at
   1–5%) can bias BeeGFS's target choice in 6-target pools. Record each file's
   real targets (§4 step 4).
@@ -887,7 +890,7 @@ IOR data in §8.2; all need data and human review):
 | 1 | Which cap to vary | **Done:** fix F = 25 MiB/s, vary S |
 | 2 | Write caps | same value as the read cap in all timed conditions; cleared during staging |
 | 3 | Fast cap if HDD probes miss 25 MiB/s | report the effective ratio; lower the cap only if most HDDs miss it |
-| 4 | Config B pool sizes | F has six targets, S four; report aggregate-capacity asymmetry |
+| 4 | Config B pool sizes | six targets per pool vs A's four (stripe 4 < pool size in B); record each file's real targets |
 | 5 | Matrix reductions | only by the §5.2 order, recorded per workload |
 | 6 | Generalise throttling and `plot_io.py` (writes) | throttle tool implemented; live verification and plot write support remain |
 | 7 | Step 3 fast budgets | 25%, 50% and 75% of bytes touched |
