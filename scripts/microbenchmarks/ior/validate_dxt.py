@@ -6,7 +6,9 @@ import subprocess
 import sys
 
 DXT_FILE = re.compile(r"^# DXT, file_id: \d+, file_name: (.*)$")
-DXT_OP = re.compile(r"^\s*X_POSIX\s+\d+\s+(read|write)\s+\d+\s+(\d+)\s+(\d+)\s+[\d.]+\s+[\d.]+\s*$")
+# Newer darshan-util versions append the OST field (e.g. N/A on BeeGFS).
+DXT_OP = re.compile(r"^\s*X_POSIX\s+\d+\s+(read|write)\s+\d+\s+\d+\s+(\d+)"
+                    r"\s+[\d.]+\s+[\d.]+(?:[ \t]+\S.*)?[ \t]*$")
 
 
 def parse_aggregate(text, files, op):
@@ -40,7 +42,7 @@ def parse_dxt(text, files, op):
             current = m.group(1).strip()
         elif active and current in files and (m := DXT_OP.match(line)) and m.group(1) == op:
             counts["ops"] += 1
-            counts["bytes"] += int(m.group(3))
+            counts["bytes"] += int(m.group(2))
     return counts
 
 
@@ -55,13 +57,18 @@ def main():
         for tool, parser, accum in (("darshan-parser", parse_aggregate, aggregate),
                                     ("darshan-dxt-parser", parse_dxt, trace)):
             result = subprocess.run([tool, "--show-incomplete", log], capture_output=True,
-                                    text=True, timeout=1800, check=True)
+                                    text=True, timeout=1800)
+            if result.returncode:
+                diagnostic = result.stderr.strip() or result.stdout.strip()
+                raise RuntimeError(f"{tool} failed on {log} (exit {result.returncode}): "
+                                   f"{diagnostic[-2000:]}")
             parsed = parser(result.stdout, files, row["operation"])
             for key in accum:
                 accum[key] += parsed[key]
-    expected_ops = row["total_bytes"] // row["transfer_bytes"]
-    if aggregate != trace or trace != {"ops": expected_ops, "bytes": row["total_bytes"]}:
-        raise ValueError(f"DXT/counter/expected mismatch: {trace}, {aggregate}, {expected_ops}")
+    expected = {"ops": row["total_bytes"] // row["transfer_bytes"], "bytes": row["total_bytes"]}
+    if aggregate != expected or trace != expected:
+        raise ValueError(f"Darshan validation mismatch: DXT={trace}, POSIX={aggregate}, "
+                         f"expected={expected}")
     print(json.dumps({"valid": True, "aggregate": aggregate, "dxt": trace}))
 
 

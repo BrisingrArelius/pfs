@@ -4,6 +4,12 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-28 — Fix IOR Darshan DXT validation
+
+- Parse DXT rows with the optional OST column, including `N/A` on BeeGFS.
+- Preserve the validator's stdout and stderr in each case directory and
+  surface failures in the runner and case result.
+
 ## 2026-11-28 — Make the IOR pilot an end-to-end check
 
 - Replace the pilot matrix with three cases repeated three times. Cover both

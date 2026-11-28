@@ -17,16 +17,16 @@ import validate_dxt
 class RunnerTests(unittest.TestCase):
     def test_failed_command_surfaces_and_preserves_both_streams(self):
         command = [sys.executable, "-c",
-                   "import sys; print('IOR diagnostic'); sys.exit('MPI abort')"]
+                   "import sys; print(sys.stdin.read()); sys.exit('validator failed')"]
         with tempfile.TemporaryDirectory() as folder:
             artifacts = Path(folder)
             with self.assertRaises(RuntimeError) as failure:
-                run_ior.run(command, artifacts=artifacts)
+                run_ior.run(command, artifacts=artifacts, input_text="DXT diagnostic")
             self.assertIn("exit 1", str(failure.exception))
-            self.assertIn("stdout tail:\nIOR diagnostic", str(failure.exception))
-            self.assertIn("stderr tail:\nMPI abort", str(failure.exception))
-            self.assertEqual((artifacts / "stdout.txt").read_text(), "IOR diagnostic\n")
-            self.assertEqual((artifacts / "stderr.txt").read_text(), "MPI abort\n")
+            self.assertIn("stdout tail:\nDXT diagnostic", str(failure.exception))
+            self.assertIn("stderr tail:\nvalidator failed", str(failure.exception))
+            self.assertEqual((artifacts / "stdout.txt").read_text(), "DXT diagnostic\n")
+            self.assertEqual((artifacts / "stderr.txt").read_text(), "validator failed\n")
 
     def test_target_health_requires_expected_host_and_online_good(self):
         targets = [{"id": 306, "host": "colva3"}]
@@ -113,7 +113,7 @@ class RunnerTests(unittest.TestCase):
                      f"POSIX\t0\t1\tPOSIX_BYTES_READ\t8192\t{name}\n")
         trace = (f"# DXT_POSIX module data\n# DXT, file_id: 1, file_name: {name}\n"
                  "X_POSIX 0 read 0 0 4096 0.1 0.2\n"
-                 "X_POSIX 0 read 1 4096 4096 0.2 0.3\n")
+                 "X_POSIX 0 read 1 4096 4096 0.2 0.3   N/A\n")
         self.assertEqual(validate_dxt.parse_aggregate(aggregate, {name}, "read"),
                          {"ops": 2, "bytes": 8192})
         self.assertEqual(validate_dxt.parse_dxt(trace, {name}, "read"),

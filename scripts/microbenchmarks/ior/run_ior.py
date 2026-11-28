@@ -32,11 +32,13 @@ SHARED = Path("/mnt/beegfs/pfs")
 RESULTS = ROOT / "results/microbenchmarks/runs"
 
 
-def run(argv, timeout=3600, env=None, artifacts=None):
+def run(argv, timeout=3600, env=None, artifacts=None, input_text=None):
     proc = subprocess.Popen([str(v) for v in argv], stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, env=env, start_new_session=True)
+                            stderr=subprocess.PIPE, env=env, start_new_session=True,
+                            stdin=subprocess.PIPE if input_text is not None else None)
     try:
-        out, err = proc.communicate(timeout=timeout)
+        out, err = proc.communicate(input_text.encode() if input_text is not None else None,
+                                    timeout=timeout)
     except BaseException:
         try:
             os.killpg(proc.pid, signal.SIGTERM)
@@ -464,11 +466,13 @@ def execute(args, config, rows, pools, devices, interface, original, allowed):
                 log_files = sorted(str(p) for p in logs.glob("*.darshan"))
                 if not log_files:
                     raise RuntimeError("Darshan produced no logs")
-                check = subprocess.run([sys.executable, str(args.dxt_validator)],
-                    input=json.dumps({"row": row, "logs": log_files, "summary": native,
-                                      "files": [str(f) for f in files]}),
-                    text=True, capture_output=True, check=True, timeout=600)
-                validation = json.loads(check.stdout)
+                validator_output = folder / "dxt-validator"
+                validator_output.mkdir()
+                check = run([sys.executable, str(args.dxt_validator)], timeout=600,
+                            artifacts=validator_output,
+                            input_text=json.dumps({"row": row, "logs": log_files, "summary": native,
+                                                   "files": [str(f) for f in files]}))
+                validation = json.loads(check)
                 if validation.get("valid") is not True:
                     raise RuntimeError("DXT validator did not confirm complete trace and expected I/O")
                 write_json(folder / "dxt-validation.json", validation)
