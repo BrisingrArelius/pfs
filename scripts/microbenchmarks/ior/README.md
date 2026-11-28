@@ -73,13 +73,14 @@ validated timings across reservations.
 
 Two bundled safety helpers run automatically:
 
-- `probe.py` creates a private 64 MiB probe file on each selected target mount,
-  fills it and runs 30 seconds of direct FIO with the case's transfer size and
-  pattern. Only the FIO process is moved into the BeeGFS storage-service cgroup;
-  its parent removes the temporary file. The runner checks rates are within
-  10% of caps. This can fail for workloads that cannot reach the cap, especially
-  random HDD I/O. One probe per target is run sequentially before each case,
-  and the check alone cannot establish significance of a 1.1:1 separation.
+- `probe.py` creates a private 64 MiB file on each selected target mount and
+  runs two direct FIO jobs inside the BeeGFS storage-service cgroup: 10 seconds
+  of 1 MiB sequential I/O in the requested direction, then 20 seconds with the
+  case's transfer size and pattern. The sequential rate must be within 10%
+  of the cap. A positive workload rate below the cap is accepted and retained in
+  `probe.json`; a rate more than 10% above the cap is rejected. The parent removes
+  the temporary file. One target is probed at a time. Custom `--probe` helpers
+  must return `{"<target id>": {"cap": ..., "workload": ...}}` in bytes/s.
 - `validate_dxt.py` compares selected IOR files' aggregate POSIX counters with
   DXT op counts and bytes and checks expected geometry. Incomplete or missing
   records fail the run. The Darshan runtime must be MPI-enabled and compatible

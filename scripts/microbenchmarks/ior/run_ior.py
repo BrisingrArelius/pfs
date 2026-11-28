@@ -221,8 +221,8 @@ def wait_for_pool(directory, expected_targets, timeout=120, stop=None):
         time.sleep(min(2, remaining))
 
 
-def verify_probe(path, row, config, resolved):
-    """Require independent helper to measure each selected target this run."""
+def verify_probe(path, row, config, resolved, evidence=None):
+    """Check saturation separately from the bandwidth the workload can achieve."""
     target_map = throttle.desired(config, row["cell"], row["condition"], row["ratio"] or 1, resolved)
     payload = {"row": row, "target_rates": target_map,
                "targets": config["cells"][row["cell"]]["targets"]}
@@ -232,15 +232,26 @@ def verify_probe(path, row, config, resolved):
     data = json.loads(completed.stdout)
     expected = {str(t["id"]): target_map[t["host"]][resolved[t["id"]]]
                 for t in config["cells"][row["cell"]]["targets"]}
-    if set(data) != set(expected):
+    if evidence is not None:
+        write_json(evidence, {"expected_bytes_per_second": expected, "measured_bytes_per_second": data})
+    if not isinstance(data, dict) or set(data) != set(expected):
         raise RuntimeError("probe did not return one result per target")
+    below_cap = []
     for target, rate in expected.items():
         measured = data[target]
-        if not isinstance(measured, (int, float)) or not math.isfinite(measured):
+        if not isinstance(measured, dict) or set(measured) != {"cap", "workload"} or any(
+                type(value) not in (int, float) or not math.isfinite(value) or value <= 0
+                for value in measured.values()):
             raise RuntimeError(f"invalid probe for target {target}")
-        if not .9 * rate <= measured <= 1.1 * rate:
-            raise RuntimeError(f"target {target} probe {measured} outside 10% of cap {rate}")
-    return data
+        if not .9 * rate <= measured["cap"] <= 1.1 * rate:
+            raise RuntimeError(f"target {target} sequential probe {measured['cap']} outside 10% of cap {rate}")
+        if measured["workload"] > 1.1 * rate:
+            raise RuntimeError(f"target {target} workload probe {measured['workload']} exceeds cap {rate} by >10%")
+        if measured["workload"] < .9 * rate:
+            below_cap.append(target)
+    if below_cap:
+        print(f"Workload probe below 90% of cap on targets {', '.join(below_cap)}; "
+              "sequential cap checks passed", flush=True)
 
 
 def verify_target_health(listing, targets):
@@ -556,8 +567,7 @@ def execute(args, config, rows, pools, devices, interface, original, allowed, st
                 throttle.change(target_map, check=stop.check)
                 stop.check()
                 # Let the remote probe finish before clearing caps or moving targets.
-                probe = verify_probe(args.probe, row, selected, devices[row["media"]])
-                write_json(folder / "probe.json", probe)
+                verify_probe(args.probe, row, selected, devices[row["media"]], folder / "probe.json")
                 stop.check()
                 cache_drop(stop)
                 before = counters(selected, row["cell"], devices[row["media"]], interface, stop)

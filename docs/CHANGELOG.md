@@ -4,6 +4,12 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-28 — Separate IOR cap and workload probes
+
+- Verify the cap with sequential direct I/O and record the workload-shaped
+  rate separately. Seek-bound workloads can fall below the cap without
+  aborting. Retain both measurements and keep 30 seconds of FIO per target.
+
 ## 2026-11-28 — Add wide default-pool baselines to the FSD spec
 
 - Add a wide default column beside the matched default in each config table:

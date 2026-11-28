@@ -10,8 +10,9 @@ import sys
 SCRIPT = r"""
 set -eu
 mount=$1
-rw=$2
-bs=$3
+op=$2
+rw=$3
+bs=$4
 test "$(findmnt -n -o TARGET --mountpoint "$mount")" = "$mount"
 f=$(mktemp "$mount/.fsd-ior-probe.XXXXXXXX")
 trap 'rm -f -- "$f"' EXIT
@@ -21,9 +22,11 @@ case "$cg" in /*) ;; *) exit 2;; esac
 test -f "/sys/fs/cgroup${cg}/cgroup.procs"
 # A child joins the service cgroup; the parent remains outside and owns cleanup.
 sh -c 'echo "$$" > "$1"; shift; exec "$@"' sh "/sys/fs/cgroup${cg}/cgroup.procs" \
-  fio --name=fsd-probe --filename="$f" --allow_file_create=0 --direct=1 \
+  fio --filename="$f" --allow_file_create=0 --direct=1 \
   --ioengine=libaio --iodepth=16 --numjobs=1 --size=64m --time_based=1 \
-  --runtime=30 --group_reporting=1 --output-format=json --rw="$rw" --bs="$bs"
+  --output-format=json \
+  --name=cap --runtime=10 --rw="$op" --bs=1m \
+  --name=workload --stonewall --runtime=20 --rw="$rw" --bs="$bs"
 """
 
 
@@ -39,14 +42,14 @@ def main():
     for target in payload["targets"]:
         host, mount = target["host"], target["mount"]
         command = shlex.join(("sudo", "-n", "timeout", "-k", "5s", "60s", "sh", "-c", SCRIPT, "probe",
-                              mount, rw, str(row["transfer_bytes"])))
+                              mount, op, rw, str(row["transfer_bytes"])))
         result = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, command],
                                 capture_output=True, text=True, check=True, timeout=90)
         data = json.loads(result.stdout)
-        jobs = data.get("jobs", [])
-        if len(jobs) != 1 or jobs[0].get("error") != 0:
+        jobs = {job["jobname"]: job for job in data.get("jobs", [])}
+        if set(jobs) != {"cap", "workload"} or any(job.get("error") != 0 for job in jobs.values()):
             raise RuntimeError(f"{host}: invalid fio probe result")
-        out[str(target["id"])] = jobs[0][op]["bw_bytes"]
+        out[str(target["id"])] = {name: job[op]["bw_bytes"] for name, job in jobs.items()}
     print(json.dumps(out))
 
 

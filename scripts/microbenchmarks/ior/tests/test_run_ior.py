@@ -132,10 +132,33 @@ class RunnerTests(unittest.TestCase):
                               {"id": 102, "host": "two", "device": "/dev/sdb"}]}}}
         row = {**plan_ior.case(4096, "random", "read"), "cell": "hdd_A",
                "condition": "D", "ratio": 1.5}
-        response = type("Response", (), {"stdout": json.dumps({"101": 26214400})})()
+        response = SimpleNamespace(stdout=json.dumps({"101": {"cap": 26214400, "workload": 3826353}}))
         with patch.object(run_ior.subprocess, "run", return_value=response):
             with self.assertRaises(RuntimeError):
                 run_ior.verify_probe("/probe", row, config, {101: "/dev/sda", 102: "/dev/sdb"})
+
+    def test_seek_bound_probe_passes_when_sequential_cap_is_verified(self):
+        config = {"fast_mib_s": 25, "cells": {"hdd_A": {
+            "targets": [{"id": 101, "host": "colva1", "device": "/dev/sdb"}]}}}
+        row = {**plan_ior.case(4096, "random", "read"), "cell": "hdd_A",
+               "condition": "F", "ratio": None}
+        rates = {"101": {"cap": 26214400, "workload": 3826353}}
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(run_ior.subprocess, "run") as run:
+            evidence = Path(folder) / "probe.json"
+            run.return_value.stdout = json.dumps(rates)
+            run_ior.verify_probe("/probe", row, config, {101: "/dev/sdb"}, evidence)
+            self.assertEqual(json.loads(evidence.read_text())["measured_bytes_per_second"], rates)
+
+            rates["101"]["cap"] = 3826353
+            run.return_value.stdout = json.dumps(rates)
+            with self.assertRaisesRegex(RuntimeError, "sequential probe"):
+                run_ior.verify_probe("/probe", row, config, {101: "/dev/sdb"})
+
+            rates["101"] = {"cap": 26214400, "workload": 32000000}
+            run.return_value.stdout = json.dumps(rates)
+            with self.assertRaisesRegex(RuntimeError, "workload probe.*exceeds"):
+                run_ior.verify_probe("/probe", row, config, {101: "/dev/sdb"})
 
     def test_dxt_counts_and_bytes(self):
         name = "/mnt/beegfs/pfs/.ior-test/hdd/input.00000000"

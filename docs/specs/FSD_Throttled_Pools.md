@@ -183,16 +183,16 @@ staging (rule 8).
 
 1. `show`: every experiment target's whole device has the expected `rbps` /
    `wbps`, and no stale rule is on any other device.
-2. Probe each experiment device on its host for about 30 s, with direct I/O,
-   **using the workload's dominant request size and pattern** (from §1.1). The
-   measured rate must be within ±10% of the cap. This alone is insufficient
-   to distinguish a 1.1× ratio: repeat probes, report uncertainty and measured
-   fast/slow rates, and flag a comparison if the effective separation cannot be
-   resolved from probe noise. Do not infer it from the configured caps alone.
-   *HDD risk:* random reads of a few hundred KiB reach only about 30–40 MB/s on
-   a 7.2k drive, and less when streams share it. If a fast HDD misses
-   25 MiB/s, record the **effective** ratio, and report it next to the nominal
-   ratio in every figure.
+2. Verify each device's cap with a direct-I/O sequential probe large enough
+   to saturate the cap in the requested direction. The observed rate must be
+   within ±10% of the configured cap. Separately measure a direct-I/O probe
+   with the workload's dominant request size and pattern (§1.1). A positive
+   workload rate below the cap is valid: report the observed fast and slow
+   rates and flag cases where the effective separation cannot be resolved.
+   A workload probe more than 10% above the cap fails verification. Repeat
+   probes to resolve close ratios such as 1.1×; do not infer the effective
+   separation from the configured caps alone. Small random HDD I/O may run
+   below both the fast and slow caps.
 3. Around each run, snapshot block-device read/write counters on all storage
    hosts and the client NIC counters. These are the evidence that the cap set
    the result, not caching or the network (K9).
@@ -908,7 +908,7 @@ IOR data in §8.2; all need data and human review):
 |---|---|---|
 | 1 | Which cap to vary | **Done:** fix F = 25 MiB/s, vary S |
 | 2 | Write caps | same value as the read cap in all timed conditions; cleared during staging |
-| 3 | Fast cap if HDD probes miss 25 MiB/s | report the effective ratio; lower the cap only if most HDDs miss it |
+| 3 | Fast cap if sequential HDD probes miss 25 MiB/s | investigate the cap check; workload probes below the cap are accepted and reported |
 | 4 | Pool sizes | **Done:** A matched/wide defaults use 4/8 targets, B uses 6/12; record each file's real targets |
 | 5 | Matrix reductions | only by the §5.2 order, recorded per workload |
 | 6 | Generalise throttling and `plot_io.py` (writes) | throttle tool implemented; live verification and plot write support remain |
