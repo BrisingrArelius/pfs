@@ -141,11 +141,13 @@ block device and the storage service.
 - History: the first throttled LLM runs capped reads only; the DLIO runs capped
   reads and writes.
 
-Tooling: the current [`throttle.py`](../../scripts/throttling/throttle.py) and
-`fsd.json` implement the superseded fixed-target design, not the separate F/S/D
-pool phases in §3.2. **Do not use them as-is for this design.** Adapt and test
-pool transitions, per-pool cap maps and restoration before execution. Existing
-DLIO runners are unchanged.
+Tooling: the [IOR runner](../../scripts/microbenchmarks/ior/run_ior.py)
+implements separate-pool config A transitions and projects each pool's cap map
+onto the device inventory before calling the shared throttle code. The
+standalone [`throttle.py`](../../scripts/throttling/throttle.py) CLI still uses
+the earlier fixed-pool layout; its `--save-pools` command remains suitable for
+recording IOR's config A baseline. Other workload runners need their own
+integration with the separate-pool procedure.
 
 ### 2.2 Ratios and caps
 
@@ -220,6 +222,11 @@ Client: `anjuna2`, one 2.5 GbE link, about 280 MiB/s measured.
 There are two **major** configs (HDD, SSD) and two **minor** configs (A, B).
 Each cell has separate F (all fast), S (all slow) and D (mixed) pools.
 D reuses F/S targets in a separate phase; A and B also overlap.
+Create uniquely named pools `hdd_A_fast`, `hdd_A_slow`, `hdd_A_mixed`,
+`ssd_A_fast`, `ssd_A_slow`, `ssd_A_mixed`, and the corresponding six names
+with `B` in place of `A`. Overlapping pools must be empty when their targets
+belong to another phase; creating pool definitions does not duplicate targets.
+Use newly assigned IDs, not IDs assumed from an earlier listing.
 
 **Config A: one target per host in F and S**
 
@@ -277,16 +284,15 @@ Complete A before B; runs are sequential because they share the client and link.
    other load, pool state recorded with `throttle.py --save-pools` before
    creating experiment pools, all throttles cleared.
 2. **D phase:** create the D pool, set its stripe, and stage its separate
-   inputs with caps cleared. Perform the D timed writes for all ratios here.
+   inputs with caps cleared. Perform the D timed reads and writes for all ratios here.
 3. **F/S phase:** move the D targets back, create F and S pools, set their
    stripes and stage separate F and S inputs. Perform their timed writes.
 4. **Verify placement:** for every input file, list its real targets
    (`beegfs-ctl --getentryinfo`; the helper `file_targets` in
    `llm_workload_version2/env_v2.sh` parses the indented target lines
     correctly). Assert they are inside the cell's pool and save the map.
-5. **Per ratio:** apply caps, pass the gate (§2.3), and run reads in randomized
-   order with caches dropped before each run. Existing D files retain their
-   target placement after targets move; verify it before every comparison.
+5. **Within each phase:** apply caps, pass the gate (§2.3), and run cases in
+   randomized order with caches dropped before each run. Verify placement.
    Write outputs are isolated or reset; read back only the matching invocation.
 6. **Restore:** clear limits and restore original pool membership from the
    saved baseline. Preserve evidence and copies as decided.
@@ -786,10 +792,10 @@ There are **28 profile/process/size cases × 2 media × (1 F + 4 S + 4 D)
 failed attempts and the selected 120-run pilot. The offline
 [`plan_ior.py`](../../scripts/microbenchmarks/ior/plan_ior.py) prints both
 matrices and offers a qualified pilot-timing estimate. The
-[`run_ior.py`](../../scripts/microbenchmarks/ior/run_ior.py) runner implements
-the superseded fixed-pool layout and is **incompatible** with this design.
-Adapt its pool transitions, per-pool staging, probes and restoration, then
-validate safety, IOR geometry and synchronization before execution.
+[`run_ior.py`](../../scripts/microbenchmarks/ior/run_ior.py) runner uses the
+separate A pools, stages per pool, and restores the saved target membership.
+See its [README](../../scripts/microbenchmarks/ior/README.md) for named pool
+creation and live validation status.
 
 After the rerun, §8.2's table is recomputed as S/F and D/F ratios, and every
 hypothesis's IOR evidence is updated.

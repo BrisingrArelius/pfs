@@ -12,18 +12,33 @@ python3 scripts/microbenchmarks/ior/plan_ior.py estimate pilot-timings.json
 python3 -m unittest discover -s scripts/microbenchmarks/ior/tests -v
 ```
 
-The actual runner interface (not a dry run):
+On anjuna2, create the named pool definitions (A and B). This does not move
+targets into those pools. Keep the state file saved before any experiment moves:
+
+```sh
+python3 scripts/microbenchmarks/ior/run_ior.py --create-pools
+```
+
+If the older `hdd_A` and `ssd_A` pools still hold targets, return them to the
+original pools with the saved baseline before starting. The runner refuses to
+take targets from those pool names or any other unexpected pool. Empty old
+pools can remain. Do not resave the baseline from a partially moved layout.
+
+Start the config A runner:
 
 ```sh
 python3 scripts/microbenchmarks/ior/run_ior.py --mode pilot --run-id ior-pilot-01 \
-  --darshan /path/to/mpi-enabled/libdarshan.so --pool-state /path/to/fsd-pool-state.json --reserved
+  --darshan /usr/local/lib/libdarshan.so.0.0.0 \
+  --pool-state "$HOME/fsd-ior-pool-state.json" --reserved
 python3 scripts/microbenchmarks/ior/plan_ior.py estimate \
   results/microbenchmarks/runs/ior-pilot-01/timings.json
 ```
 
 `--reserved` is an explicit confirmation of exclusive host/disk access; cache
-drops are host-wide. The runner never creates the experiment pools: they must
-already match `scripts/throttling/fsd.json` exactly. It stages read datasets,
+drops are host-wide. The runner assigns targets to the named mixed pools and
+runs all D cases first, then moves the targets into the fast and slow pools
+and runs F/S. Each pool gets separate read inputs. Config B definitions are
+available for other experiments; the IOR matrix runs A only. The runner
 keeps results and IOR data, applies cap conditions, drops caches on anjuna2
 and all four colvas, records local IOR output/summary, Darshan logs, placement,
 NIC/device counters and timings, and clears/restores saved pool membership

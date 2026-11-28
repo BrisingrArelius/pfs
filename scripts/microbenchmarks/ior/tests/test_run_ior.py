@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import plan_ior
+import pool_layout
 import run_ior
 import validate_dxt
 
@@ -85,16 +86,64 @@ class RunnerTests(unittest.TestCase):
             (root / "shared").mkdir()
             with patch.object(run_ior, "RESULTS", root / "results"), \
                  patch.object(run_ior, "SHARED", root / "shared"), \
-                 patch.object(run_ior, "ctl", side_effect=RuntimeError("setup failed")), \
+                 patch.object(run_ior, "phased_cases", side_effect=RuntimeError("setup failed")), \
                  patch.object(run_ior.throttle, "change") as change, \
-                 patch.object(run_ior.throttle, "restore_pools") as restore:
+                 patch.object(pool_layout, "move_targets") as restore:
                 with self.assertRaisesRegex(RuntimeError, "setup failed"):
                     run_ior.execute(args, config, [row], {"hdd": 10, "ssd": 11},
-                                    {"hdd": {1: "/dev/sda"}, "ssd": {2: "/dev/sda"}}, "eth0")
-                self.assertEqual(change.call_count, 2)
-                self.assertEqual(restore.call_count, 2)
+                                    {"hdd": {1: "/dev/sda"}, "ssd": {2: "/dev/sda"}}, "eth0",
+                                    {1: 3, 2: 6}, {1: {3, 10}, 2: {6, 11}})
+                change.assert_not_called()
+                self.assertEqual(restore.call_args.args[-2:], ({1: 3, 2: 6}, {1: {1, 3, 10}, 2: {1, 6, 11}}))
                 result = json.loads((root / "results/ior-test/restoration.json").read_text())
                 self.assertEqual(result["errors"], [])
+
+    def test_pool_move_routes_non_default_sources_through_default(self):
+        before = "1 Default 401\n3 hdd 101\n21 hdd_A_fast\n23 hdd_A_mixed 201\n"
+        after = "1 Default 401\n3 hdd\n21 hdd_A_fast 101,201\n23 hdd_A_mixed\n"
+        with patch.object(run_ior, "ctl", side_effect=[before, "", "", "", after]) as ctl:
+            pool_layout.move_targets(ctl, run_ior.throttle.parse_pools,
+                                     run_ior.throttle.ownership,
+                                     {101: 21, 201: 21, 401: 1},
+                                     {101: {3}, 201: {23}, 401: {1}})
+        self.assertEqual([call.args for call in ctl.call_args_list[1:-1]], [
+            ("--modifystoragepool", "--id=3", "--rmtargets=101"),
+            ("--modifystoragepool", "--id=23", "--rmtargets=201"),
+            ("--modifystoragepool", "--id=21", "--addtargets=101,201"),
+        ])
+
+    def test_all_layouts_preserve_fast_class_in_mixed_pool(self):
+        base = run_ior.throttle.load_config(run_ior.throttle.DEFAULT_CONFIG)
+        for cell, (fast, slow, mixed) in pool_layout.LAYOUT.items():
+            self.assertFalse(set(fast) & set(slow))
+            config = pool_layout.configuration(base, cell, "D")["cells"][cell]
+            self.assertEqual({t["id"] for t in config["targets"]}, set(mixed))
+            self.assertEqual(set(config["d_fast"]), set(mixed) & set(fast))
+
+    def test_mixed_phase_precedes_fast_and_slow(self):
+        rows = [{"cell": "hdd_A", "condition": condition, "operation": "write",
+                 "processes": 1, "total_bytes": 1024**3} for condition in "FSD"]
+        pools = {"hdd_A_fast": 21, "hdd_A_slow": 22, "hdd_A_mixed": 23}
+        fast, slow, mixed = pool_layout.LAYOUT["hdd_A"]
+        original = dict.fromkeys(fast + slow, 3)
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(pool_layout, "move_targets") as move, \
+                patch.object(run_ior, "ctl") as ctl:
+            def entryinfo(*args):
+                if args[0] == "--getentryinfo":
+                    pool = pools[Path(args[1]).name]
+                    return f"Storage Pool: {pool}\nChunksize: 512K\nNumber of storage targets: desired: 4"
+                return ""
+
+            ctl.side_effect = entryinfo
+            root = Path(folder)
+            cases = list(run_ior.phased_cases(rows, pools, original, {}, root, root))
+            self.assertEqual(cases[0][1].name, "hdd_A_mixed")
+            self.assertEqual({directory.name for _, directory, _ in cases[1:]},
+                             {"hdd_A_fast", "hdd_A_slow"})
+            self.assertEqual(move.call_args_list[0].args[-2], original | dict.fromkeys(mixed, 23))
+            self.assertEqual(move.call_args_list[1].args[-2],
+                             dict.fromkeys(fast, 21) | dict.fromkeys(slow, 22))
 
 
 if __name__ == "__main__":

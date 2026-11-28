@@ -4,6 +4,12 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-28 — Name F/S/D pools
+
+- Added named fast, slow and mixed pool creation for both media and configs.
+  IOR config A now stages separate files, runs D before F/S, and restores
+  original target membership after execution.
+
 ## 2026-11-28 — Restore separate F/S/D pool design
 
 - Restored the original overlapping-target F/S/D pool phases and A/B target

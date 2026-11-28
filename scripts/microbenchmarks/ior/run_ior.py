@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the FSD IOR matrix against pre-created, exclusively reserved pools."""
+"""Run the FSD IOR matrix using separate fast, slow and mixed pools."""
 import argparse
 import fcntl
 import importlib.util
@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import re
+import random
 import shlex
 import shutil
 import signal
@@ -17,6 +18,7 @@ import sys
 import time
 
 import plan_ior
+import pool_layout
 
 ROOT = Path(__file__).resolve().parents[3]
 THROTTLE_PATH = ROOT / "scripts/throttling/throttle.py"
@@ -143,7 +145,8 @@ def verify_placement(files, expected_targets, evidence):
 def verify_probe(path, row, config, resolved):
     """Require independent helper to measure each selected target this run."""
     target_map = throttle.desired(config, row["cell"], row["condition"], row["ratio"] or 1, resolved)
-    payload = {"row": row, "target_rates": target_map}
+    payload = {"row": row, "target_rates": target_map,
+               "targets": config["cells"][row["cell"]]["targets"]}
     completed = subprocess.run([sys.executable, str(path)], input=json.dumps(payload), text=True,
                                capture_output=True, check=True, timeout=900)
     data = json.loads(completed.stdout)
@@ -175,13 +178,36 @@ def preflight(args, config):
     for host in HOSTS:
         ssh(host, "sudo", "-n", "true")
         ssh(host, "sh", "-c", "command -v fio >/dev/null && command -v dd >/dev/null")
-    pools = {m: throttle.verify_pool(config, m + "_A") for m in plan_ior.MEDIA}
-    resolved = {m: throttle.resolve_devices(config, m + "_A") for m in plan_ior.MEDIA}
+    listing = ctl("--liststoragepools")
+    names = pool_layout.named_pools(listing)
+    members = throttle.parse_pools(listing)
+    pools, devices, original, allowed = {}, {}, {}, {}
+    for media in plan_ior.MEDIA:
+        cell = media + "_A"
+        selected = pool_layout.configuration(config, cell, "FS")
+        devices[media] = throttle.resolve_devices(selected, cell)
+        original.update(pool_layout.baseline(args.pool_state, devices[media]))
+        for condition, ids in zip("FSD", pool_layout.LAYOUT[cell]):
+            name = pool_layout.name(cell, condition)
+            if name not in names:
+                raise RuntimeError(f"missing storage pool {name}; use --create-pools")
+            pool = names[name]
+            if members[pool] - set(ids):
+                raise RuntimeError(f"{name} contains unexpected targets")
+            pools[name] = pool
+            for target in ids:
+                allowed.setdefault(target, set()).add(pool)
+    if set(original.values()) & set(names.values()) or set(original.values()) - members.keys():
+        raise RuntimeError("saved baseline must refer to existing original, non-experiment pools")
+    for target, source in throttle.ownership(members, original).items():
+        allowed[target].add(original[target])
+        if source not in allowed[target]:
+            raise RuntimeError(f"target {target} belongs to unexpected pool {source}")
     route = run(["ip", "route", "get", socket.gethostbyname("colva1")])
     match = re.search(r"\bdev\s+(\S+)", route)
     if not match:
         raise RuntimeError("cannot resolve client interface")
-    return pools, resolved, match.group(1)
+    return pools, devices, match.group(1), original, allowed
 
 
 def check_space(config, rows):
@@ -189,11 +215,12 @@ def check_space(config, rows):
     for media in plan_ior.MEDIA:
         selected = [r for r in rows if r["media"] == media]
         writes = sum(r["total_bytes"] for r in selected if r["operation"] == "write")
-        staged = sum(size for _, size in {(r["processes"], r["total_bytes"])
+        staged = sum(size for _, _, size in {(r["condition"], r["processes"], r["total_bytes"])
                      for r in selected if r["operation"] == "read"})
         # Allow for filesystem overhead, skew and the temporary probe file.
         need = (writes + staged) // 4 * 2 + 2 * 1024**3
-        for target in config["cells"][media + "_A"]["targets"]:
+        cell = media + "_A"
+        for target in pool_layout.configuration(config, cell, "FS")["cells"][cell]["targets"]:
             text = ssh(target["host"], "df", "-B1", "--output=avail", target["mount"])
             try:
                 available = int(text.splitlines()[-1].strip())
@@ -205,15 +232,34 @@ def check_space(config, rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("pilot", "full"), required=True)
-    parser.add_argument("--run-id", required=True)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--mode", choices=("pilot", "full"))
+    action.add_argument("--create-pools", action="store_true",
+                        help="create missing A/B pool definitions without moving targets")
+    parser.add_argument("--run-id")
     parser.add_argument("--probe", type=Path, default=Path(__file__).with_name("probe.py"))
-    parser.add_argument("--darshan", type=Path, required=True)
+    parser.add_argument("--darshan", type=Path)
     parser.add_argument("--dxt-validator", type=Path, default=Path(__file__).with_name("validate_dxt.py"))
-    parser.add_argument("--pool-state", type=Path, required=True)
+    parser.add_argument("--pool-state", type=Path)
     parser.add_argument("--reserved", action="store_true",
                         help="confirm all involved hosts and disks are exclusively reserved")
     args = parser.parse_args()
+    if args.create_pools:
+        if socket.gethostname().split(".")[0] != "anjuna2":
+            parser.error("create pools on anjuna2")
+        RESULTS.mkdir(parents=True, exist_ok=True)
+        with (RESULTS / ".fsd-ior.lock").open("a+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            existing = pool_layout.named_pools(ctl("--liststoragepools"))
+            for cell in pool_layout.LAYOUT:
+                for condition in pool_layout.SUFFIXES:
+                    description = pool_layout.name(cell, condition)
+                    if description not in existing:
+                        ctl("--addstoragepool", f"--desc={description}")
+            print(ctl("--liststoragepools"), end="")
+        return
+    if not all((args.run_id, args.darshan, args.pool_state)):
+        parser.error("--mode requires --run-id, --darshan and --pool-state")
     if not args.reserved:
         parser.error("--reserved is required; cache drops affect whole hosts")
     if not re.fullmatch(r"ior-[A-Za-z0-9_-]+", args.run_id):
@@ -225,51 +271,54 @@ def main():
     RESULTS.mkdir(parents=True, exist_ok=True)
     with (RESULTS / ".fsd-ior.lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        pools, devices, interface = preflight(args, config)
-        for media in plan_ior.MEDIA:
-            throttle.restore_pools(config, media + "_A", args.pool_state, check_only=True)
-            hosts = {t["host"] for t in config["cells"][media + "_A"]["targets"]}
-            for host in hosts:
-                if any(throttle.properties(host)[p] for p in throttle.PROPERTIES):
-                    raise RuntimeError(f"{host}: existing service caps; refusing to take ownership")
+        pools, devices, interface, original, allowed = preflight(args, config)
+        for host in HOSTS:
+            if any(throttle.properties(host).values()):
+                raise RuntimeError(f"{host}: existing service caps; refusing to take ownership")
         check_space(config, rows)
         def terminate(_signum, _frame):
             raise KeyboardInterrupt("received termination signal")
         signal.signal(signal.SIGTERM, terminate)
-        execute(args, config, rows, pools, devices, interface)
+        execute(args, config, rows, pools, devices, interface, original, allowed)
 
 
-def execute(args, config, rows, pools, devices, interface):
-    """Execute a fresh run. Preserve files/results and restore in finally."""
-    output = RESULTS / args.run_id
-    output.mkdir(mode=0o700)
-    namespace = SHARED / ("." + args.run_id)
-    namespace.mkdir(mode=0o700)
-    write_json(output / "plan.json", {"mode": args.mode, "rows": rows, "pools": pools})
-    timings = []
-    try:
+def phased_cases(rows, pools, original, allowed, namespace, output):
+    order = random.Random(20261128)
+    for conditions in ("D", "FS"):
+        destination = original.copy()
+        for cell in sorted({row["cell"] for row in rows}):
+            for condition in conditions:
+                pool = pools[pool_layout.name(cell, condition)]
+                for target in pool_layout.LAYOUT[cell]["FSD".index(condition)]:
+                    destination[target] = pool
+        pool_layout.move_targets(ctl, throttle.parse_pools, throttle.ownership,
+                                 destination, allowed)
+        phase_rows = [row for row in rows if row["condition"] in conditions]
+        order.shuffle(phase_rows)
         directories = {}
-        for media in plan_ior.MEDIA:
-            directory = namespace / media
+        for cell, condition in sorted({(row["cell"], row["condition"]) for row in phase_rows}):
+            label = pool_layout.name(cell, condition)
+            pool = pools[label]
+            directory = namespace / label
             directory.mkdir()
-            ctl("--setpattern", "--pattern=raid0", f"--storagepoolid={pools[media]}",
+            ctl("--setpattern", "--pattern=raid0", f"--storagepoolid={pool}",
                 "--numtargets=4", "--chunksize=512k", str(directory))
             info = ctl("--getentryinfo", str(directory))
-            if not (re.search(rf"Storage Pool:\s*{pools[media]}\b", info, re.I)
+            if not (re.search(rf"Storage Pool:\s*{pool}\b", info, re.I)
                     and re.search(r"Chunksize:\s*512K\b", info, re.I)
                     and re.search(r"Number of storage targets: desired: 4\b", info)):
                 raise RuntimeError(f"unexpected directory stripe: {info}")
-            directories[media] = directory
-        # Stage read inputs once per geometry. Do not instrument or cap setup.
+            directories[label] = directory
         staged = {}
-        for row in rows:
+        for row in phase_rows:
             if row["operation"] != "read":
                 continue
-            key = (row["media"], row["processes"], row["total_bytes"])
+            label = pool_layout.name(row["cell"], row["condition"])
+            key = (label, row["processes"], row["total_bytes"])
             if key in staged:
                 continue
-            base = directories[row["media"]] / f"input-p{key[1]}-b{key[2]}"
-            staging = output / f"stage-{row['media']}-p{key[1]}-b{key[2]}"
+            base = directories[label] / f"input-p{key[1]}-b{key[2]}"
+            staging = output / f"stage-{label}-p{key[1]}-b{key[2]}"
             staging.mkdir()
             summary = staging / "summary.json"
             stage_row = {**row, "transfer_bytes": min(4 * plan_ior.MIB,
@@ -281,12 +330,31 @@ def execute(args, config, rows, pools, devices, interface):
             verify_summary(summary, stage_row)
             files = actual_files(base, row["processes"])
             evidence = {}
-            verify_placement(files, {t["id"] for t in config["cells"][row["cell"]]["targets"]}, evidence)
+            expected = set(pool_layout.LAYOUT[row["cell"]]["FSD".index(row["condition"])])
+            verify_placement(files, expected, evidence)
             write_json(staging / "placement.json", evidence)
             write_json(staging / "timing.json", {"elapsed_seconds": time.monotonic() - started})
             staged[key] = base
-        previous_media = None
-        for index, row in enumerate(rows):
+        for row in phase_rows:
+            label = pool_layout.name(row["cell"], row["condition"])
+            yield row, directories[label], staged.get((label, row["processes"], row["total_bytes"]))
+
+
+def execute(args, config, rows, pools, devices, interface, original, allowed):
+    """Run D first, then F/S, with independent staging and baseline restoration."""
+    output = RESULTS / args.run_id
+    output.mkdir(mode=0o700)
+    namespace = SHARED / ("." + args.run_id)
+    namespace.mkdir(mode=0o700)
+    write_json(output / "plan.json", {"mode": args.mode, "rows": rows, "pools": pools,
+                                      "original_membership": original})
+    timings = []
+    # Failed moves may leave selected targets in Default before the add step.
+    recovery = {target: sources | {1} for target, sources in allowed.items()}
+    active = {}
+    try:
+        cases = phased_cases(rows, pools, original, allowed, namespace, output)
+        for index, (row, directory, input_base) in enumerate(cases):
             print(f"{index + 1}/{len(rows)} {row['media']} {row['condition']} "
                   f"ratio={row['ratio']} {row['case_id']}", flush=True)
             folder = output / f"case-{index:05d}"
@@ -295,23 +363,18 @@ def execute(args, config, rows, pools, devices, interface):
             record = {**row, "status": "started"}
             write_json(folder / "result.json", record)
             try:
-                if previous_media is not None and previous_media != row["media"]:
-                    old = throttle.desired(config, previous_media + "_A", "F", 1, devices[previous_media])
-                    throttle.change(old, clear=True)
-                target_map = throttle.desired(config, row["cell"], row["condition"],
+                selected = pool_layout.configuration(config, row["cell"], row["condition"])
+                target_map = throttle.desired(selected, row["cell"], row["condition"],
                                               row["ratio"] or 1, devices[row["media"]])
+                active = target_map
                 throttle.change(target_map)
-                previous_media = row["media"]
-                probe = verify_probe(args.probe, row, config, devices[row["media"]])
+                probe = verify_probe(args.probe, row, selected, devices[row["media"]])
                 write_json(folder / "probe.json", probe)
                 cache_drop()
-                before = counters(config, row["cell"], devices[row["media"]], interface)
+                before = counters(selected, row["cell"], devices[row["media"]], interface)
                 summary = folder / "summary.json"
-                base = (staged[(row["media"], row["processes"], row["total_bytes"])]
-                        if row["operation"] == "read" else
-                        directories[row["media"]] / f"output-{index:05d}")
+                base = input_base if row["operation"] == "read" else directory / f"output-{index:05d}"
                 cmd = ior_command(row, base, summary)
-                write_json(folder / "command.json", cmd)
                 logs = folder / "darshan"
                 logs.mkdir()
                 config_file = folder / "darshan.conf"
@@ -326,7 +389,7 @@ def execute(args, config, rows, pools, devices, interface):
                             "DXT_ENABLE_IO_TRACE=1"]
                 write_json(folder / "command.json", cmd)
                 run(cmd, timeout=86400, env=env, artifacts=folder)
-                after = counters(config, row["cell"], devices[row["media"]], interface)
+                after = counters(selected, row["cell"], devices[row["media"]], interface)
                 write_json(folder / "counters.json", {"before": before, "after": after})
                 field = "read_bytes" if row["operation"] == "read" else "written_bytes"
                 moved = sum(after["targets"][k][field] - before["targets"][k][field]
@@ -338,7 +401,8 @@ def execute(args, config, rows, pools, devices, interface):
                 native = verify_summary(summary, row)
                 files = actual_files(base, row["processes"])
                 placement = {}
-                verify_placement(files, {t["id"] for t in config["cells"][row["cell"]]["targets"]}, placement)
+                verify_placement(files, {t["id"] for t in selected["cells"][row["cell"]]["targets"]},
+                                 placement)
                 write_json(folder / "placement.json", placement)
                 log_files = sorted(str(p) for p in logs.glob("*.darshan"))
                 if not log_files:
@@ -351,6 +415,8 @@ def execute(args, config, rows, pools, devices, interface):
                 if validation.get("valid") is not True:
                     raise RuntimeError("DXT validator did not confirm complete trace and expected I/O")
                 write_json(folder / "dxt-validation.json", validation)
+                throttle.change(active, clear=True)
+                active = {}
                 record.update({"status": "validated", "elapsed_seconds": time.monotonic() - started})
             except BaseException as error:
                 record.update({"status": "failed", "error": str(error),
@@ -362,13 +428,16 @@ def execute(args, config, rows, pools, devices, interface):
                 write_json(output / "timings.json", timings)
     finally:
         errors = []
-        for media in plan_ior.MEDIA:
-            try:
-                mapping = throttle.desired(config, media + "_A", "F", 1, devices[media])
-                throttle.change(mapping, clear=True)
-                throttle.restore_pools(config, media + "_A", args.pool_state)
-            except Exception as error:
-                errors.append(f"{media}: {error}")
+        try:
+            if active:
+                throttle.change(active, clear=True)
+        except Exception as error:
+            errors.append(f"clear caps: {error}")
+        try:
+            pool_layout.move_targets(ctl, throttle.parse_pools, throttle.ownership,
+                                     original, recovery)
+        except Exception as error:
+            errors.append(f"restore pools: {error}")
         write_json(output / "restoration.json", {"errors": errors})
         if errors:
             raise RuntimeError("restoration incomplete: " + "; ".join(errors))
