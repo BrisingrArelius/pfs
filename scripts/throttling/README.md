@@ -33,17 +33,17 @@ every cell is restored; use a fresh state path for a new experiment.
 For application, the tool queries BeeGFS pool membership and requires exactly
 one pool containing precisely the selected cell's targets. It checks each
 target ID and live mount, resolves its whole disk, and reads the current
-service limits. It then replaces the selected devices' limits while retaining
-other devices' systemd read and write settings, and checks the selected
+effective limits in the kernel `io.max`. It refuses to change the service if
+unrelated device bandwidth limits are present, and checks the selected
 devices' kernel `io.max` entries. No previous condition needs to be supplied.
 The planned device paths are only recorded examples; live paths are resolved
 again before an apply or clear.
 
 **Coordinate before use.** Systemd's per-device property lists are reset and
-reapplied on each host, so unrelated limits are briefly cleared even though
-their values are retained. Do not run this while another workload depends on
-those limits, or concurrently with another throttle manager. An SSH/systemd
-failure can leave partial changes, including missing unrelated limits. The tool
+reapplied on each host. The tool refuses unrelated effective bandwidth caps,
+but it cannot inspect every possible systemd configuration or protect against
+concurrent changes. Do not run concurrently with another throttle manager.
+An SSH/systemd failure can leave partial changes. The tool
 prints original limits before modifying anything; save its output, stop
 workloads and inspect every affected host before manual recovery if it fails.
 It cannot guarantee preservation of out-of-band cgroup changes or concurrent

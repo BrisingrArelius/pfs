@@ -60,19 +60,27 @@ def remote(host, *args):
 
 
 def properties(host):
-    text = remote(host, "systemctl", "show", SERVICE, *("-p" + p for p in PROPERTIES))
+    group = remote(host, "systemctl", "show", "-P", "ControlGroup", SERVICE).strip()
+    if not group.startswith("/") or ".." in group.split("/"):
+        raise RuntimeError(f"{host}: invalid cgroup {group!r}")
+    text = remote(host, "sudo", "-n", "cat", "/sys/fs/cgroup" + group + "/io.max")
     result = {p: {} for p in PROPERTIES}
-    found = set()
     for line in text.splitlines():
-        name, sep, value = line.partition("=")
-        if sep and name in result and value.strip():
-            # systemctl emits one property line per device.
-            device, rate = value.rsplit(None, 1)
-            result[name][device] = int(rate)
-        if sep and name in result:
-            found.add(name)
-    if found != set(PROPERTIES):
-        raise RuntimeError(f"{host}: incomplete systemd properties: {found}")
+        parts = line.split()
+        if not parts or not re.fullmatch(r"\d+:\d+", parts[0]):
+            raise RuntimeError(f"{host}: invalid io.max line: {line!r}")
+        try:
+            values = dict(field.split("=", 1) for field in parts[1:])
+            active = {p: int(values[k]) for p, k in zip(PROPERTIES, ("rbps", "wbps"))
+                      if k in values and values[k] != "max"}
+        except (ValueError, TypeError) as error:
+            raise RuntimeError(f"{host}: invalid io.max line: {line!r}") from error
+        if active:
+            device = remote(host, "readlink", "-f", "/dev/block/" + parts[0]).strip()
+            if not re.fullmatch(r"/dev/[A-Za-z0-9_.-]+", device):
+                raise RuntimeError(f"{host}: unable to resolve device {parts[0]}: {device!r}")
+            for prop, rate in active.items():
+                result[prop][device] = rate
     return result
 
 
@@ -211,10 +219,14 @@ def restore_pools(config, cell_name, state_path, check_only=False):
 
 
 def change(mapping, clear=False):
-    # Snapshot every host before changes. Resetting a property is service-wide;
-    # retain every unrelated systemd entry when reapplying the complete map.
+    # io.max exposes effective limits, not all systemd configuration. Never
+    # reset service-wide bandwidth properties when unrelated limits exist.
     snapshots = {host: properties(host) for host in mapping}
     print(json.dumps({"original_limits": snapshots}, indent=2), flush=True)
+    for host, devices in mapping.items():
+        for prop in PROPERTIES:
+            if set(snapshots[host][prop]) - set(devices):
+                raise RuntimeError(f"{host}: unrelated {prop} limits exist; refusing service-wide reset")
     for host, devices in mapping.items():
         if properties(host) != snapshots[host]:
             raise RuntimeError(f"{host}: limits changed during preflight")

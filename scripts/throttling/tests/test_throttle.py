@@ -38,30 +38,24 @@ class ThrottleTests(unittest.TestCase):
                 throttle.change(mapping)
             remote.assert_not_called()
 
-    def test_preserves_unrelated_limits(self):
+    def test_refuses_unrelated_limits(self):
         mapping = {"host": {"/dev/sda": 100}}
         current = {"IOReadBandwidthMax": {"/dev/sda": 10, "/dev/sdb": 20},
                    "IOWriteBandwidthMax": {"/dev/sdb": 30}}
-        expected = {"IOReadBandwidthMax": {"/dev/sda": 100, "/dev/sdb": 20},
-                    "IOWriteBandwidthMax": {"/dev/sda": 100, "/dev/sdb": 30}}
         with patch.object(throttle, "properties", return_value=current), \
-                patch.object(throttle, "remote") as remote, \
-                patch.object(throttle, "verify") as verify:
-            throttle.change(mapping)
-            self.assertIn("IOReadBandwidthMax=/dev/sdb 20", remote.call_args.args)
-            self.assertIn("IOWriteBandwidthMax=/dev/sdb 30", remote.call_args.args)
-            verify.assert_called_once_with("host", expected, mapping["host"])
+                patch.object(throttle, "remote") as remote:
+            with self.assertRaises(RuntimeError):
+                throttle.change(mapping)
+            remote.assert_not_called()
 
-    def test_clear_preserves_unrelated_limits(self):
+    def test_clear_refuses_unrelated_limits(self):
         mapping = {"host": {"/dev/sda": 100}}
         current = {p: {"/dev/sda": 10, "/dev/sdb": 20} for p in throttle.PROPERTIES}
         with patch.object(throttle, "properties", return_value=current), \
-                patch.object(throttle, "remote") as remote, \
-                patch.object(throttle, "verify") as verify:
-            throttle.change(mapping, clear=True)
-            self.assertIn("IOReadBandwidthMax=/dev/sdb 20", remote.call_args.args)
-            verify.assert_called_once_with("host",
-                {p: {"/dev/sdb": 20} for p in throttle.PROPERTIES}, mapping["host"])
+                patch.object(throttle, "remote") as remote:
+            with self.assertRaises(RuntimeError):
+                throttle.change(mapping, clear=True)
+            remote.assert_not_called()
 
     def test_pool_parser_and_exact_membership(self):
         listing = "Pool ID Description Targets\n  12 test 101,201,\n    301,401\n  13 other 102,202\n"
@@ -72,8 +66,19 @@ class ThrottleTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 throttle.verify_pool(self.config, "hdd_A")
 
-    def test_properties_reject_missing_fields(self):
-        with patch.object(throttle, "remote", return_value="IOReadBandwidthMax=\n"):
+    def test_empty_kernel_limits(self):
+        with patch.object(throttle, "remote", side_effect=["/system.slice/test.service\n", ""]):
+            self.assertEqual(throttle.properties("colva1"), {p: {} for p in throttle.PROPERTIES})
+
+    def test_kernel_limits_resolve_devices(self):
+        with patch.object(throttle, "remote", side_effect=[
+                "/system.slice/test.service\n", "8:16 rbps=250 wbps=100 riops=max wiops=max\n",
+                "/dev/sdb\n"]):
+            self.assertEqual(throttle.properties("colva1"),
+                {"IOReadBandwidthMax": {"/dev/sdb": 250}, "IOWriteBandwidthMax": {"/dev/sdb": 100}})
+
+    def test_kernel_invalid_limits_fail_closed(self):
+        with patch.object(throttle, "remote", side_effect=["/system.slice/test.service\n", "bad line\n"]):
             with self.assertRaises(RuntimeError):
                 throttle.properties("colva1")
 

@@ -150,9 +150,9 @@ hard-coding workload maps in the tool. See the
 both read and write caps and restores saved pool membership on clear, but does
 not create experiment pools or stage files. It checks
 live pool membership and resolves whole devices from the target mounts. It
-retains unrelated systemd limits, but briefly clears them while resetting each
-host's service properties: coordinate and run without concurrent workloads or
-throttle managers. Existing DLIO runners are unchanged and not yet integrated.
+refuses to reset a host if unrelated effective device bandwidth limits exist;
+coordinate and run without concurrent workloads or throttle managers. Existing
+DLIO runners are unchanged and not yet integrated.
 
 ### 2.2 Ratios and caps
 

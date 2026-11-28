@@ -4,6 +4,12 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-28 — Read effective throttle limits from cgroups
+
+- Replaced unavailable systemd bandwidth-property reads with kernel `io.max`
+  inspection and device resolution. Refuse service-wide resets when unrelated
+  effective bandwidth limits exist.
+
 ## 2026-11-28 — IOR planning and timing pilot
 
 - Added an offline IOR matrix planner for 28 cases and a 120-run pilot, plus
