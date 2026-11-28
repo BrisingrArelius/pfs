@@ -3,7 +3,7 @@
 Status: **planned, nothing run yet** (written 2026-11-28).
 
 Purpose: a reusable procedure for measuring how **any** I/O workload behaves on
-a fast pool (F), a slow pool (S) and a mixed default pool (D), on all-HDD and
+an all-fast condition (F), an all-slow condition (S) and a mixed condition (D), on all-HDD and
 all-SSD media, across a sweep of fast:slow bandwidth ratios. An agent or person
 onboarding a new workload follows §1 to characterise it, then §2–§6 unchanged.
 The hardware, pool layouts and throttle values are fixed here. Workload-specific
@@ -38,9 +38,9 @@ settle them on its own.
 
 ## 0. Rules for every workload
 
-1. A BeeGFS target belongs to **exactly one** storage pool at a time. Pools
-   that share targets (F/S vs D, config A vs config B) exist at **different
-   times**.
+1. A BeeGFS target belongs to **exactly one** storage pool at a time. Each
+   media/config cell has its own disjoint pool; F, S and D are throttle
+   conditions on that same pool, not three concurrent pools.
 2. Pool membership only decides where **new** files go. Existing files keep
    their targets. Throttles are per **block device**, so they apply to every
    file on the device, whatever pool it was written into.
@@ -55,8 +55,9 @@ settle them on its own.
    (§1.2). Check the op and byte counts before accepting a run (§6.3).
 8. Stage inputs (datasets, checkpoints) **outside timing**, with caps cleared,
    in a directory whose stripe pattern was set before any file was created.
-9. Never reuse files across pools or minor configs. Each (pool, config) gets
-   its own freshly written copy.
+9. Stage one input copy per media/config cell and reuse it for F, S, D and all
+   ratios. Do not reuse a cell's files for another cell. Writes require isolated
+   outputs or a verified reset so runs do not alter later runs' inputs.
 
 ---
 
@@ -95,7 +96,7 @@ For each serialised phase:
 `time ≈ bytes_on_busiest_target / cap × contention`,
 where contention is between 1 and the number of streams sharing a target.
 Sum over the phases a rank performs in order. Do it for the slowest cap
-(2 MiB/s at 10×). If one slow run exceeds about 1 hour, reduce that workload's
+(2.5 MiB/s at 10×). If one slow run exceeds about 1 hour, reduce that workload's
 matrix (§5.2) before starting, not halfway through.
 
 ### 1.4 Workload record (fill one per workload)
@@ -114,7 +115,7 @@ native metric:        <e.g. samples/s>
 rank-count knob:      <how to run at 1/2/4/8 ranks, or "fixed at n">
 work-imbalance knob:  <how to give ranks unequal work, or "none: use IOR (§5.4)">
 natural imbalance:    <max/mean bytes per rank, from P6>
-est. slowest run:     <minutes at 2 MiB/s>
+est. slowest run:     <minutes at 2.5 MiB/s>
 matrix scope:         full | reduced (§5.2: which ratios / configs)
 write caps needed:    yes / no
 ```
@@ -140,37 +141,46 @@ block device and the storage service.
 - History: the first throttled LLM runs capped reads only; the DLIO runs capped
   reads and writes.
 
-Tooling: `scripts/workloads/llm_workload_version2/throttle.sh` does the
-apply/show/clear and the target → whole-device resolution, but its
-target → rate map is hard-coded. **Make it take the map as input** (for
-example `target:rbps[:wbps]` lines, generated from §3.2 and §2.2) before
-using it for this guideline.
+Tooling: [`throttle.py`](../../scripts/throttling/throttle.py) is a
+shared, workload-configurable implementation based on the DLIO cap mechanism.
+[`fsd.json`](../../scripts/throttling/fsd.json) holds this experiment's
+target maps and rates; use a separate config for each workload rather than
+hard-coding workload maps in the tool. See the
+[usage and safety notes](../../scripts/throttling/README.md). It applies
+both read and write caps and restores saved pool membership on clear, but does
+not create experiment pools or stage files. It checks
+live pool membership and resolves whole devices from the target mounts. It
+retains unrelated systemd limits, but briefly clears them while resetting each
+host's service properties: coordinate and run without concurrent workloads or
+throttle managers. Existing DLIO runners are unchanged and not yet integrated.
 
 ### 2.2 Ratios and caps
 
 Ratios: **1.5×, 2×, 4×, 10×**.
 
-**DECISION (recommended): fix fast at 20 MiB/s and vary slow.** This keeps
+**Decided: fix fast at 25 MiB/s and vary slow.** This keeps
 network headroom constant, and F runs are identical across ratios, so they run
 once per cell.
 
 | Ratio F:S | Fast cap | Slow cap | Slow cap (B/s) |
 |---|---|---|---|
-| 1.5× | 20 MiB/s | 13.33 MiB/s | 13981013 |
-| 2× | 20 MiB/s | 10 MiB/s | 10485760 |
-| 4× | 20 MiB/s | 5 MiB/s | 5242880 |
-| 10× | 20 MiB/s | 2 MiB/s | 2097152 |
+| 1.5× | 25 MiB/s | 16.67 MiB/s | 17476267 |
+| 2× | 25 MiB/s | 12.5 MiB/s | 13107200 |
+| 4× | 25 MiB/s | 6.25 MiB/s | 6553600 |
+| 10× | 25 MiB/s | 2.5 MiB/s | 2621440 |
 
-Fast cap in B/s: 20971520.
+Fast cap in B/s: 26214400.
 
 **Network check (per workload):**
 `min(concurrent streams, targets in pool) × fast cap ≤ 0.6 × link`.
-The largest pool here has 6 targets, so the worst case is 6 × 20 = 120 MiB/s,
-or 43% of 280 MiB/s. That holds for any workload. Only change the fast cap if a
-workload's pool is larger than 6 targets.
+The largest pool has 8 targets, so the worst case is 8 × 25 = 200 MiB/s,
+or 71% of 280 MiB/s. This exceeds the 60% headroom guideline (168 MiB/s),
+although it is below the measured link rate. Measure client NIC traffic per
+run and flag network contention; the aggregate cap is not guaranteed throughput.
 
-**Write caps:** apply the same values as `wbps` for any workload with a timed
-write phase. Clear them during untimed staging (rule 8).
+**Write caps:** the shared tool applies the same values as `wbps` for every
+condition, including read-only workloads. Clear both directions during untimed
+staging (rule 8).
 
 ### 2.3 Throttle verification gate (before any timed run, every ratio)
 
@@ -181,7 +191,7 @@ write phase. Clear them during untimed staging (rule 8).
    measured rate must be within ±10% of the cap.
    *HDD risk:* random reads of a few hundred KiB reach only about 30–40 MB/s on
    a 7.2k drive, and less when streams share it. If a fast HDD misses
-   20 MiB/s, record the **effective** ratio, and report it next to the nominal
+   25 MiB/s, record the **effective** ratio, and report it next to the nominal
    ratio in every figure.
 3. Around each run, snapshot block-device read/write counters on all storage
    hosts and the client NIC counters. These are the evidence that the cap set
@@ -212,55 +222,41 @@ Client: `anjuna2`, one 2.5 GbE link, about 280 MiB/s measured.
 ### 3.2 Configurations (locked)
 
 There are two **major** configs (all-HDD, all-SSD) and two **minor** configs
-(A, B), giving four **cells**. Each cell has three pools:
-- **F**: every target capped fast;
-- **S**: every target capped slow;
-- **D**: a mix of F-class and S-class targets, each keeping its class cap.
+(A, B), giving four cells and four disjoint pools. A has four targets, one per
+host; B has eight different targets, balanced across hosts where possible. The following is a proposed
+balanced assignment; confirm availability and ownership against live state before
+creating pools.
 
-D **reuses** targets that are also in F or S, with the same class. A target
-can't be in two pools, and config B needs 16 HDD slots out of 14 drives. So D
-is built and staged in its own phase (§4).
-
-**Minor config A: one target per host per class**
-
-| Major | F (4) | S (4) | D (4) = 2 F-class + 2 S-class |
-|---|---|---|---|
-| HDD | 101, 201, 301, 401 | 102, 202, 302, 402 | 101, 201 (F) · 302, 402 (S) |
-| SSD | 104, 205, 305, 404 | 105, 206, 306, 405 | 104, 205 (F) · 306, 405 (S) |
-
-**Minor config B: random (seed `20261128`, Python `random.Random`, locked)**
-
-| Major | F (6) | S (4) | D (6) = 3 F-class + 3 S-class | unused |
+| Media | Config | Pool targets | D fast targets | D slow targets |
 |---|---|---|---|---|
-| HDD | 101, 102, 204, 301, 401, 402 | 103, 202, 302, 303 | 101, 102, 204 (F) · 103, 202, 303 (S) | 201, 203, 304, 403 |
-| SSD | 104, 105, 205, 206, 307, 404 | 107, 306, 406, 407 | 205, 206, 307 (F) · 107, 306, 407 (S) | 106, 305, 405 |
+| HDD | A | 101, 201, 301, 401 | 101, 201 | 301, 401 |
+| HDD | B | 102, 103, 202, 203, 302, 303, 402, 403 | 102, 202, 302, 402 | 103, 203, 303, 403 |
+| SSD | A | 104, 205, 305, 404 | 104, 205 | 305, 404 |
+| SSD | B | 105, 106, 206, 306, 307, 405, 406, 407 | 105, 206, 306, 405 | 106, 307, 406, 407 |
 
-```python
-r = random.Random(20261128)
-for L in (HDD, SSD):          # lists in the order of §3.1
-    p = r.sample(L, 10); F, S = sorted(p[:6]), sorted(p[6:])
-    D = sorted(r.sample(F, 3)) + sorted(r.sample(S, 3))
-```
-
-Unused targets stay unthrottled and outside every experiment pool.
+For each cell, **F** caps every pool target fast, **S** caps every target slow,
+and **D** applies the fast/slow assignments in the table. Change only device
+caps between these conditions, not pool membership or input placement, analogous
+to the fixed-target DLIO experiments. Config B SSD cannot have two targets on
+colva2 because only 205 and 206 are available; its distribution is 2/1/2/3.
+Unused HDD targets 204 and 304 and SSD target 107 stay outside experiment
+pools and unthrottled. Target 207 remains excluded.
 
 ### 3.3 Confounds built into the configs (report them in every result)
 
-- **Config B is asymmetric** (6 F vs 4 S). The per-target ratio is controlled;
-  the pool-aggregate ratio is ratio × 6/4.
-- **Pool size vs stripe count.** In config A every pool has 4 targets. With
+- **Pool size vs stripe count.** In config A each pool has 4 targets. With
   stripe 4, every file uses every target, and all concurrent streams share all
   of them. If a workload's stripe count is not 4, recompute the stripe
   composition before interpreting D.
-- **D is expected to behave like S at stripe 4.** In A every file has 2 S
-  members. In B only 3 F targets exist, so every 4-wide stripe has at least one
-  S member. A striped request finishes when its slowest member does. A workload
-  with stripe 1 (or small files on a single target) would instead see D as a
-  random F/S mix per file. Say which applies.
-- **Classes change between A and B** (e.g. 102 is S in A and F in B). Never
-  read A's copies during B.
+- **D stripe composition matters.** With stripe count 4, A files have two
+  slow targets; B files can have zero to four. Under uniform selection the
+  probability of four fast targets in B is 1/70, not a placement guarantee.
+  Actual requests need not touch every stripe member; D ≈ S is a hypothesis,
+  not an assumed outcome. Record actual placement and access patterns.
+- **A vs B changes both target count and hardware.** Their disjoint devices
+  and host distributions confound pool-size comparisons; stage separate inputs.
 - **Uneven target fill** (e.g. 307 was 39% full while its siblings were at
-  1–5%) biases BeeGFS's target choice in 6-target pools. Record each file's
+  1–5%) can bias BeeGFS's target choice in 8-target pools. Record each file's
   real targets (§4 step 4).
 
 ### 3.4 Pools and coordination
@@ -276,28 +272,28 @@ Unused targets stay unthrottled and outside every experiment pool.
 
 ## 4. Procedure per cell (major × minor), from the client
 
-HDD and SSD cells of the same minor config use disjoint targets, so their pools
-can coexist. Runs are still sequential, since they share the client and link.
-Finish minor config A for every workload, then B, so pools are rebuilt only once
-per minor config.
+The four pools have disjoint targets and can coexist if live ownership permits.
+Runs remain sequential because they share the client and link.
 
 1. **Preflight:** tracing works, the cache-drop helper works on every host, no
-   other load, pool state recorded, all throttles cleared.
-2. **D phase:** create a temporary pool with the D targets, set the workload's
-   stripe on its D directory, and stage the inputs (untimed, caps cleared). Run
-   **every timed write phase that must land on D now**, for every ratio, since
-   D only exists in this phase.
-3. **F/S phase:** return the D targets, create the F and S pools, stage the F
-   and S copies, then run the F and S timed write phases for every ratio.
-4. **Verify placement:** for every file in every copy, list its real targets
+   other load, pool state recorded with `throttle.py --save-pools` before
+   creating experiment pools, all throttles cleared.
+2. **Create pools:** create the four cell pools once, after verifying target
+   ownership and saving the original state. Record pool IDs and membership.
+3. **Stage:** set each cell directory's stripe before creation and stage one
+   input copy per cell, untimed with caps cleared. Reuse that copy for F/S/D.
+4. **Verify placement:** for every input file, list its real targets
    (`beegfs-ctl --getentryinfo`; the helper `file_targets` in
    `llm_workload_version2/env_v2.sh` parses the indented target lines
-   correctly). Assert they are inside the copy's target set, and save the map.
-5. **Per ratio:** apply the caps, pass the gate (§2.3), then run the read and
-   read-write matrix in randomised order, dropping caches strictly before every
-   run (abort if any host fails to drop).
-6. **Restore:** clear the throttles, restore pool membership, and delete or
-   keep the copies as decided.
+    correctly). Assert they are inside the cell's pool and save the map.
+5. **Per condition and ratio:** apply its device cap map, pass the gate (§2.3),
+   then run the matrix in randomised order, dropping caches before every run
+   (abort if any host fails). Do not move targets or restage inputs between
+   conditions. For writes use separate run outputs or reset them, verify new
+   file placement, and read back only the output from that same invocation.
+6. **Restore:** run `throttle.py --cell <cell> --clear` for each cell to clear
+   its throttles and restore its recorded original membership; delete or keep
+   the copies as decided. Preserve the saved pool-state file for recovery.
 
 ---
 
@@ -322,9 +318,9 @@ Cut in this order, and record the cut in the workload record:
 
 ### 5.3 Workloads with write phases
 
-A timed write needs write caps on. D writes happen in the D phase (§4 step 2).
-A workload that writes and then reads its own output must read the copy it
-wrote in that same pool.
+A timed write needs write caps on. Write under the current F, S or D cap map;
+isolate or reset outputs between runs. A workload that writes and then reads
+its own output must read the output from that invocation.
 
 ### 5.4 Extra axes: rank work imbalance and rank count (for §6.4)
 
@@ -448,9 +444,10 @@ the I/O phase on the **slowest rank** (K1's definition), as the median over reps
 - T0_r is time that does not scale with the cap: compute, metadata, the
   network-capped part, client overhead.
 - I_r is the I/O time rank r would spend if all its data were on F.
-- φ_r is the fraction of that I/O served at fast speed. It is 1 for all-F and
-  0 for all-S. For D it is near 0 whenever stripes contain an S member
-  (§3.3), and for a split it is set by the split.
+- φ_r is a model parameter representing the effective fast fraction of I/O
+  time. It is 1 for all-F and 0 for all-S. For D, infer it from measurements;
+  a slow stripe member alone does not determine it. For a split it depends on
+  placement and access patterns.
 
 Fit T0, I and φ from the ratio sweep (a straight line in ρ per rank, with
 intercept T0 + Iφ and slope I(1 − φ)). Report the fitted values. They are what
@@ -541,9 +538,16 @@ columns), sorted by sensitivity × critical-path share.
 
 - Placement is **per file**, never part of a file. A file goes wholly to F or
   wholly to S.
-- Stage one copy per pool (F, S) as in Step 2, then build a **split directory**
-  for each split, containing one symlink per file pointing at the F or S copy.
-  This is the approach `cfg_*` used in the first throttled LLM runs. Record
+- Step 2's F and S are conditions on the **same devices**, so a symlink cannot
+  make one file fast and another slow there. A simultaneous file-level split
+  needs separate, disjoint fast-only and slow-only target sets, each in its own
+  pool, and separately staged copies. Define and approve that additional layout
+  before Step 3; it is not provided by the four Step 2 pools. Record its target
+  counts, stripe patterns, caps, placement and capacity confounds. Alternatively
+  leave Step 3 unrun until an appropriate placement mechanism is approved.
+- For an approved separate layout, build a **split directory** containing one
+  symlink per file pointing at its fast or slow copy. This resembles the
+  approach `cfg_*` used in the first throttled LLM runs. Record
   that symlinks add one extra lookup per open, and compare open latency (K5)
   with the all-F and all-S symlinked controls, not with the plain copies.
 - If the workload hard-codes paths or follows directory layouts, use bind
@@ -560,8 +564,8 @@ fraction of files. Every split at a budget must respect it (±1 file).
 
 | Kind | Split | Notes |
 |---|---|---|
-| Baselines | all-F, all-S, D | from Step 2; also all-F and all-S through symlinks |
-| Naive | **random** | 3 seeds per budget; this is what D approximates at file granularity |
+| Baselines | all-F, all-S, D | from Step 2, plus symlinked controls on the separate Step 3 layout; report layout differences |
+| Naive | **random** | 3 seeds per budget; unlike D, whole files are placed fast or slow |
 | Naive | **largest files first** | fills the budget with size alone |
 | Naive | **hottest first** (most bytes read) | the usual tiering rule |
 | Nuanced | **sensitivity-ranked** | highest T_S/T_F per byte first (§7.1) |
@@ -759,7 +763,7 @@ break.
 
 ### 8.4 Throttled IOR rerun (planned; makes the mapping like-for-like)
 
-Run the IOR grid on the §3.2 pools (F, S, D; both majors; config A) at the §2.2
+Run the IOR grid on the §3.2 pools (F, S, D conditions; both majors; config A) at the §2.2
 ratios, with the Step 2 rules (cache drops, verification gate, same stripe).
 Add:
 - **profiles at each onboarded workload's real op sizes** (e.g. 512 KiB and
@@ -788,9 +792,9 @@ hypothesis's IOR evidence is updated.
   ~280 MiB/s link (IOR large contiguous: 1.00–1.04×). Measured: 252 / 247 /
   279 MB/s. *The agent recommends supported, pending human review.* The 13% SSD edge fits the 16% of ops that are 512 KiB
   backward-seeking framing reads (IOR large random: 1.2–1.8×).
-- **eval-H2. Under throttling, D ≈ S**, because every 4-wide D stripe contains
-  an S target and a striped read waits for its slowest member. IOR can't test
-  this (no striping variation); the evidence is K10.
+- **eval-H2. Under throttling, D may approach S** if slow stripe members lie
+  on the read's critical path. In config A every 4-wide file has slow members,
+  but not every read necessarily touches them. Test with K10 and IOR.
 - **eval-H3. No file-level split beats rank-balancing.** Every `.distcp` file
   has the same profile (P11: 20% read, 1.12× amplification), so sensitivity is
   uniform and only the per-rank fast share matters. Prediction: in S3 the
@@ -824,9 +828,10 @@ IOR data in §8.2; all need data and human review):
 1. **Amdahl bound for splits.** If a fraction φ of the critical rank's I/O is
    on F, the speedup over all-S never exceeds 1/(1 − φ), however large the
    fast:slow ratio. Measure the knee ρ at which 90% of that bound is reached.
-2. **Stripes run at their slowest member.** A mixed pool (D) recovers
-   R ≈ P(stripe has no S member), which is C(n_F, w) / C(n, w) for stripe
-   width w. At w = 4 on this testbed, that is about 0, so D ≈ S.
+2. **Slow stripe members may constrain mixed-condition I/O.** Under uniform
+   target selection P(no slow member) = C(n_F, w) / C(n, w): for w = 4,
+   0 in A and 1/70 in B. This is not a prediction of recovered performance:
+   test actual placement, request sizes and measured D versus S.
 3. **Only the critical rank counts.** The gain equals the gain on the slowest
    rank. With imbalance W, equal-share placement loses most of its gain once
    the non-critical ranks finish within the critical rank's slack.
@@ -851,12 +856,12 @@ IOR data in §8.2; all need data and human review):
 
 | # | Decision | Recommended default |
 |---|---|---|
-| 1 | Which cap to vary | fix F = 20 MiB/s, vary S |
-| 2 | Write caps | same value as the read cap, only in timed write phases; cleared during staging |
-| 3 | Fast cap if HDD probes miss 20 MiB/s | report the effective ratio; lower the cap only if most HDDs miss it |
-| 4 | Config B's 6 F / 4 S asymmetry | keep it; report the aggregate ratio next to the per-target ratio |
+| 1 | Which cap to vary | **Done:** fix F = 25 MiB/s, vary S |
+| 2 | Write caps | same value as the read cap in all timed conditions; cleared during staging |
+| 3 | Fast cap if HDD probes miss 25 MiB/s | report the effective ratio; lower the cap only if most HDDs miss it |
+| 4 | Step 3 simultaneous file-level fast/slow layout | select and approve separate disjoint target pools; Step 2 throttle conditions alone cannot implement it |
 | 5 | Matrix reductions | only by the §5.2 order, recorded per workload |
-| 6 | Generalise `throttle.sh` and `plot_io.py` (writes) | do it before the first run |
+| 6 | Generalise throttling and `plot_io.py` (writes) | throttle tool implemented; live verification and plot write support remain |
 | 7 | Step 3 fast budgets | 25%, 50% and 75% of bytes touched |
 | 8 | Step 3 proposals per workload | at most 6 nuanced splits, approved by a human (§7.4) |
 | 9 | Throttled IOR rerun scope (§8.4) | config A, both majors, ratios 4× and 10× first; add workload op sizes and 1/2/8 processes |
@@ -887,7 +892,7 @@ rank-count knob:      LOAD_CONFIG=TP1/TP2/TP4/TP8 (strong scaling, same checkpoi
                       past TP8 the reads duplicate, so amplification is 2× at TP16; METHODS §4.2)
 work-imbalance knob:  none in the workload; use the IOR stand-in (§5.4)
 natural imbalance:    W ≈ 1.0 (each rank reads 4 full files, P6)
-est. slowest run:     25–50 min at 2 MiB/s
+est. slowest run:     re-estimate at 2.5 MiB/s (old estimate: 25–50 min at 2 MiB/s)
 matrix scope:         full (108 runs, ~18–36 h)
 write caps needed:    no
 ```
@@ -932,14 +937,15 @@ reduction**: config A, ratios 4× and 10× (30 runs).
 No traced real writer exists: `populate_checkpoint.py` streams a format-exact
 checkpoint, but its write pattern is not that of a real save. To onboard it,
 write a traced `dcp.save` with `FileSystemWriter(sync_files=True)`, sized to
-client RAM. It needs write caps, and its D runs happen in the D phase.
+client RAM. It needs write caps and isolated outputs under each condition.
 
 ### A.4 DLIO: ResNet-50, U-Net 3D, reduced CosmoFlow (`scripts/workloads/dlio/`)
 
 Read+write workloads: 8 ranks, 5 epochs, all-rank checkpoints after epochs 2
-and 4. They already use read and write caps (45/15 MiB/s on 4 fixed SSD
+and 4. They already use read and write caps on 4 fixed SSD
 targets, pools 14–18; see `docs/specs/DL_Throttled_SSD.md` and
-`docs/findings.md`). To onboard them, point the `throttled_ssd/` runners at the
-§3.2 pools and the §2.2 caps. Then measure CosmoFlow's dominant 256 KiB reads
+`docs/findings.md`); the local preset currently uses 45/22.5 MiB/s. Their
+existing runners are not yet configured for the §3.2 layout or §2.2 caps and
+must be adapted and verified before use. Then measure CosmoFlow's dominant 256 KiB reads
 and U-Net's 512 KiB reads in the §2.3 probe. Native metric: samples/s.
 U-Net runs are long, so start with the §5.2 reduction.

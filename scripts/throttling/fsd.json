@@ -1,0 +1,49 @@
+{
+  "fast_mib_s": 25,
+  "cells": {
+    "hdd_A": {
+      "d_fast": [101, 201],
+      "targets": [
+        {"id": 101, "host": "colva1", "mount": "/mnt/hdd2", "device": "/dev/sdb"},
+        {"id": 201, "host": "colva2", "mount": "/mnt/hdd1", "device": "/dev/sda"},
+        {"id": 301, "host": "colva3", "mount": "/mnt/hdd1", "device": "/dev/sda"},
+        {"id": 401, "host": "colva4", "mount": "/mnt/hdd1", "device": "/dev/sda"}
+      ]
+    },
+    "hdd_B": {
+      "d_fast": [102, 202, 302, 402],
+      "targets": [
+        {"id": 102, "host": "colva1", "mount": "/mnt/hdd3", "device": "/dev/sdc"},
+        {"id": 103, "host": "colva1", "mount": "/mnt/hdd4", "device": "/dev/sdd"},
+        {"id": 202, "host": "colva2", "mount": "/mnt/hdd2", "device": "/dev/sdb"},
+        {"id": 203, "host": "colva2", "mount": "/mnt/hdd3", "device": "/dev/sdc"},
+        {"id": 302, "host": "colva3", "mount": "/mnt/hdd2", "device": "/dev/sdb"},
+        {"id": 303, "host": "colva3", "mount": "/mnt/hdd3", "device": "/dev/sdc"},
+        {"id": 402, "host": "colva4", "mount": "/mnt/hdd3", "device": "/dev/sdc"},
+        {"id": 403, "host": "colva4", "mount": "/mnt/hdd4", "device": "/dev/sdd"}
+      ]
+    },
+    "ssd_A": {
+      "d_fast": [104, 205],
+      "targets": [
+        {"id": 104, "host": "colva1", "mount": "/mnt/nvme0", "device": "/dev/nvme1n1"},
+        {"id": 205, "host": "colva2", "mount": "/mnt/nvme1", "device": "/dev/nvme1n1"},
+        {"id": 305, "host": "colva3", "mount": "/mnt/nvme1", "device": "/dev/nvme1n1"},
+        {"id": 404, "host": "colva4", "mount": "/mnt/nvme0", "device": "/dev/nvme0n1"}
+      ]
+    },
+    "ssd_B": {
+      "d_fast": [105, 206, 306, 405],
+      "targets": [
+        {"id": 105, "host": "colva1", "mount": "/mnt/nvme1", "device": "/dev/nvme0n1"},
+        {"id": 106, "host": "colva1", "mount": "/mnt/nvme2", "device": "/dev/nvme2n1"},
+        {"id": 206, "host": "colva2", "mount": "/mnt/nvme2", "device": "/dev/nvme2n1"},
+        {"id": 306, "host": "colva3", "mount": "/mnt/nvme2", "device": "/dev/nvme2n1"},
+        {"id": 307, "host": "colva3", "mount": "/mnt/nvme3", "device": "/dev/nvme3n1"},
+        {"id": 405, "host": "colva4", "mount": "/mnt/nvme1", "device": "/dev/nvme1n1"},
+        {"id": 406, "host": "colva4", "mount": "/mnt/nvme2", "device": "/dev/nvme2n1"},
+        {"id": 407, "host": "colva4", "mount": "/mnt/nvme3", "device": "/dev/nvme3n1"}
+      ]
+    }
+  }
+}

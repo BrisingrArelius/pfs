@@ -4,6 +4,19 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-28 — Simplify F/S/D pool specification
+
+- Defined disjoint four-target A and eight-target B pools for each media type,
+  with F/S/D as cap conditions on the same cell inputs. Updated staging,
+  placement, network-headroom and stripe interpretation; flagged the separate
+  pool layout required for simultaneous file-level splits.
+- Set the FSD fast cap to 25 MiB/s and added a workload-configured throttle tool
+  with a proposed FSD mapping; existing DLIO runners remain unchanged.
+- Simplified throttle commands to select the desired condition directly, check
+  live pool membership and devices, and retain unrelated systemd limit entries.
+- Moved the tool to `scripts/throttling/` and added saved per-target pool
+  membership restoration to its clear operation.
+
 ## 2026-11-17 — Partial 10:1 DLIO study plots
 
 - Added explicit opt-in plotting of two completed repetitions, with sample
