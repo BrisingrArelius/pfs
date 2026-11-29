@@ -191,6 +191,13 @@ class RunnerTests(unittest.TestCase):
                "cell": "hdd_A", "condition": "F", "ratio": None,
                "case_id": "test", "rep": 1}
         args = SimpleNamespace(run_id="ior-test", mode="pilot", resume=False)
+        def failing_stage(_rows, _pools, _original, _allowed, namespace, _output,
+                          _stop, staged_files, _completed):
+            partial = namespace / "input-p1-b1073741824.00000000"
+            partial.touch()
+            staged_files.add(partial)
+            raise RuntimeError("setup failed")
+
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "results").mkdir()
@@ -198,7 +205,7 @@ class RunnerTests(unittest.TestCase):
             with patch.object(run_ior, "RESULTS", root / "results"), \
                  patch.object(run_ior, "SHARED", root / "shared"), \
                  patch.object(run_ior, "check_space"), \
-                 patch.object(run_ior, "phased_cases", side_effect=RuntimeError("setup failed")), \
+                 patch.object(run_ior, "phased_cases", side_effect=failing_stage), \
                  patch.object(run_ior.throttle, "change") as change, \
                  patch.object(pool_layout, "move_targets") as restore:
                 with self.assertRaisesRegex(RuntimeError, "setup failed"):
@@ -209,55 +216,59 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(restore.call_args.args[-2:], ({1: 3, 2: 6}, {1: {1, 3, 10}, 2: {1, 6, 11}}))
                 result = json.loads((root / "results/ior-test/restoration.json").read_text())
                 self.assertEqual(result["errors"], [])
+                self.assertFalse(any((root / "shared/.ior-test").iterdir()))
 
     def test_pause_and_resume_retries_only_unvalidated_case(self):
-        rows = plan_ior.plan(True)[:2]
+        rows = [row for row in plan_ior.plan(True) if row["operation"] == "write"][:2]
         size = rows[0]["total_bytes"]
-        empty = {"network": {"rx_bytes": 0}, "targets": {"104": {"read_bytes": 0}}}
-        read = {"network": {"rx_bytes": size}, "targets": {"104": {"read_bytes": size}}}
+        empty = {"network": {"tx_bytes": 0}, "targets": {"101": {"written_bytes": 0}}}
+        written = {"network": {"tx_bytes": size}, "targets": {"101": {"written_bytes": size}}}
         args = SimpleNamespace(run_id="ior-test", mode="pilot", resume=False, probe=Path("/probe"),
                                darshan=Path("/libdarshan.so"), dxt_validator=Path("/validator"))
         config = run_ior.throttle.load_config(run_ior.throttle.DEFAULT_CONFIG)
-        stop = run_ior.RunControl()
         hosts = ("colva1", "colva2", "colva3", "colva4")
         limits = {host: {"/dev/test": 100} for host in hosts}
+        attempt = 0
 
-        def cases(plan, _pools, _original, _allowed, namespace, _session, _stop, completed):
+        def cases(plan, _pools, _original, _allowed, namespace, _session, _stop, _staged, completed):
             for row in plan:
                 if run_ior.case_key(row) not in completed:
-                    yield row, namespace, namespace / "input"
+                    yield row, namespace, None
 
         def fake_run(command, *, artifacts, **_):
+            nonlocal attempt
             if command[0] == "mpirun":
+                attempt += 1
+                base = Path(command[command.index("-o") + 1])
+                self.assertEqual(list(base.parent.glob("output-*")), [])
+                for path in run_ior.ior_files(base, 8):
+                    path.touch()
+                if attempt == 2:
+                    raise run_ior.PauseRequested("Ctrl+Q")
                 (artifacts / "darshan/ior.darshan").touch()
             return '{"valid": true}'
-
-        def pause_probe(*_):
-            stop.reason = "Ctrl+Q"
-            return {}
 
         with tempfile.TemporaryDirectory() as folder, \
                 patch.object(run_ior, "RESULTS", Path(folder) / "results"), \
                 patch.object(run_ior, "SHARED", Path(folder) / "shared"), \
                 patch.object(run_ior, "check_space") as space, \
                 patch.object(run_ior, "phased_cases", side_effect=cases), \
-                patch.object(run_ior, "ctl", return_value="1 Default 104\n"), \
+                patch.object(run_ior, "ctl", return_value="1 Default 101\n"), \
                 patch.object(pool_layout, "move_targets") as restore, \
                 patch.object(run_ior.throttle, "desired", return_value=limits), \
                 patch.object(run_ior.throttle, "change") as change, \
-                patch.object(run_ior, "verify_probe") as probe, \
+                patch.object(run_ior, "verify_probe"), \
                 patch.object(run_ior, "cache_drop"), \
-                patch.object(run_ior, "counters", side_effect=[empty, read] * 2), \
+                patch.object(run_ior, "counters", side_effect=[empty, written, empty, empty, written]), \
                 patch.object(run_ior, "run", side_effect=fake_run), \
                 patch.object(run_ior, "verify_summary", return_value={}), \
-                patch.object(run_ior, "verify_placement"), \
-                patch.object(run_ior, "actual_files", return_value=[Path("/mock/input.00000000")]):
+                patch.object(run_ior, "verify_placement"):
             run_ior.RESULTS.mkdir()
             run_ior.SHARED.mkdir()
-            probe_attempts = iter([lambda: {}, pause_probe, lambda: {}])
-            probe.side_effect = lambda *_: next(probe_attempts)()
-            run_ior.execute(args, config, rows, {}, {"ssd": {}}, "eth0", {104: 1}, {104: {1}}, stop)
+            run_ior.execute(args, config, rows, {}, {"hdd": {}}, "eth0", {101: 1}, {101: {1}},
+                            run_ior.RunControl())
             output = run_ior.RESULTS / args.run_id
+            namespace = run_ior.SHARED / f".{args.run_id}"
             first = output / "case-00000/result.json"
             partial = output / "case-00001/result.json"
             self.assertEqual(json.loads(first.read_text())["status"], "validated")
@@ -265,14 +276,18 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(json.loads((output / "restoration.json").read_text())["outcome"], "paused")
             self.assertEqual([call.args[0] for call in change.call_args_list[-4:]],
                              [{host: limits[host]} for host in hosts])
+            self.assertEqual(list(namespace.rglob("output-*")), [])
+            old_output = namespace / "output-99999.00000000"
+            old_output.touch()
             args.resume = True
-            run_ior.execute(args, config, rows, {}, {"ssd": {}}, "eth0", {104: 1}, {104: {1}},
+            run_ior.execute(args, config, rows, {}, {"hdd": {}}, "eth0", {101: 1}, {101: {1}},
                             run_ior.RunControl())
             self.assertEqual(space.call_args.args[1], [rows[1]])
             self.assertEqual(restore.call_count, 2)
             resumed = next(output.glob("sessions/session-*/case-00001/result.json"))
             self.assertEqual(json.loads(resumed.read_text())["status"], "validated")
             self.assertEqual(json.loads(partial.read_text())["status"], "interrupted")
+            self.assertEqual(list(namespace.rglob("output-*")), [old_output])
             self.assertEqual([r["rep"] for r in json.loads((output / "timings.json").read_text())],
                              [1, 2])
 
@@ -312,7 +327,7 @@ class RunnerTests(unittest.TestCase):
                 patch.object(run_ior, "wait_for_pool", return_value={}), \
                 patch.object(run_ior, "run") as run, \
                 patch.object(run_ior, "verify_summary"), \
-                patch.object(run_ior, "actual_files", return_value=[]), \
+                patch.object(run_ior, "verify_placement"), \
                 patch.object(run_ior, "ctl") as ctl:
             def entryinfo(*args):
                 if args[0] == "--getentryinfo":
@@ -322,13 +337,25 @@ class RunnerTests(unittest.TestCase):
 
             ctl.side_effect = entryinfo
             root = Path(folder)
-            cases = list(run_ior.phased_cases(rows, pools, original, {}, root, root,
-                                             run_ior.RunControl()))
-            self.assertEqual(cases[0][1].name, "hdd_A_mixed")
+            def stage(command, **_):
+                base = Path(command[command.index("-o") + 1])
+                for file in run_ior.ior_files(base, 8):
+                    file.touch()
+
+            run.side_effect = stage
+            staged_files = set()
+            cases = run_ior.phased_cases(rows, pools, original, {}, root, root,
+                                         run_ior.RunControl(), staged_files)
+            _, directory, base = next(cases)
+            self.assertEqual(directory.name, "hdd_A_mixed")
+            self.assertEqual(len(run_ior.actual_files(base, 8)), 8)
             staging_command = run.call_args.args[0]
             self.assertEqual(staging_command[staging_command.index("-t") + 1], str(512 * 1024))
-            self.assertEqual({directory.name for _, directory, _ in cases[1:]},
+            self.assertEqual({directory.name for _, directory, _ in cases},
                              {"hdd_A_fast", "hdd_A_slow"})
+            self.assertFalse(staged_files)
+            self.assertFalse(any(directory.iterdir()))
+            self.assertTrue(next(root.glob("stage-*/placement.json")).is_file())
             self.assertEqual(move.call_args_list[0].args[-2], original | dict.fromkeys(mixed, 23))
             self.assertEqual(move.call_args_list[1].args[-2],
                              dict.fromkeys(fast, 21) | dict.fromkeys(slow, 22))

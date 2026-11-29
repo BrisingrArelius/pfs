@@ -178,12 +178,29 @@ def counters(config, cell, resolved, interface, stop):
     return result
 
 
-def actual_files(base, n):
+def ior_files(base, n):
     # IOR -F uses a fixed zero-padded rank suffix.
-    files = [Path(f"{base}.{rank:08d}") for rank in range(n)]
+    return [Path(f"{base}.{rank:08d}") for rank in range(n)]
+
+
+def actual_files(base, n):
+    files = ior_files(base, n)
     if any(not f.is_file() or f.is_symlink() for f in files):
         raise RuntimeError(f"Expected IOR file-per-process outputs for {base}")
     return files
+
+
+def remove_ior_data(files):
+    errors = []
+    for path in sorted(files):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as error:
+            errors.append(str(error))
+        else:
+            files.remove(path)
+    if errors:
+        raise OSError("; ".join(errors))
 
 
 def stripe_targets(info):
@@ -323,16 +340,18 @@ def preflight(args, config):
 
 
 def check_space(config, rows):
-    """Conservative per-target allowance; files are retained after execution."""
+    """Conservative per-target allowance for the busiest phase."""
     for media in plan_ior.MEDIA:
         selected = [r for r in rows if r["media"] == media]
         if not selected:
             continue
-        writes = sum(r["total_bytes"] for r in selected if r["operation"] == "write")
-        staged = sum(size for _, _, size in {(r["condition"], r["processes"], r["total_bytes"])
-                     for r in selected if r["operation"] == "read"})
+        largest_write = max((r["total_bytes"] for r in selected if r["operation"] == "write"), default=0)
+        read_copies = {(r["condition"], r["processes"], r["total_bytes"])
+                       for r in selected if r["operation"] == "read"}
+        staged = max(sum(size for condition, _, size in read_copies if condition in phase)
+                     for phase in ("D", "FS"))
         # Allow for filesystem overhead, skew and the temporary probe file.
-        need = (writes + staged) // 4 * 2 + 2 * 1024**3
+        need = (largest_write + staged) // 4 * 2 + 2 * 1024**3
         cell = media + "_A"
         for target in pool_layout.configuration(config, cell, "FS")["cells"][cell]["targets"]:
             text = ssh(target["host"], "df", "-B1", "--output=avail", target["mount"])
@@ -442,7 +461,7 @@ def main():
                 print(f"Stopped before changing pools or caps: {error}", flush=True)
 
 
-def phased_cases(rows, pools, original, allowed, namespace, output, stop, completed=()):
+def phased_cases(rows, pools, original, allowed, namespace, output, stop, staged_files, completed=()):
     def phase_ctl(*args):
         stop.check()
         return ctl(*args)
@@ -498,6 +517,7 @@ def phased_cases(rows, pools, original, allowed, namespace, output, stop, comple
             started = time.monotonic()
             command = ior_command(stage_row, base, summary, prepare=True)
             write_json(staging / "command.json", command)
+            staged_files.update(ior_files(base, row["processes"]))
             run(command, timeout=86400, artifacts=staging, stop=stop)
             verify_summary(summary, stage_row)
             files = actual_files(base, row["processes"])
@@ -510,6 +530,7 @@ def phased_cases(rows, pools, original, allowed, namespace, output, stop, comple
         for row in phase_rows:
             label = pool_layout.name(row["cell"], row["condition"])
             yield row, directories[label], staged.get((label, row["processes"], row["total_bytes"]))
+        remove_ior_data(staged_files)
 
 
 def execute(args, config, rows, pools, devices, interface, original, allowed, stop):
@@ -555,10 +576,12 @@ def execute(args, config, rows, pools, devices, interface, original, allowed, st
     # Failed moves may leave selected targets in Default before the add step.
     recovery = {target: sources | {1} for target, sources in allowed.items()}
     active = {}
+    staged_files = set()
+    write_files = set()
     outcome = "failed"
     pause_reason = None
     try:
-        cases = phased_cases(rows, pools, original, allowed, namespace, session, stop, completed)
+        cases = phased_cases(rows, pools, original, allowed, namespace, session, stop, staged_files, completed)
         for index, (row, directory, input_base) in enumerate(cases, start=len(completed)):
             stop.check()
             print(f"{index + 1}/{len(rows)} {row['media']} {row['condition']} "
@@ -595,6 +618,8 @@ def execute(args, config, rows, pools, devices, interface, original, allowed, st
                             f"DARSHAN_CONFIG_PATH={config_file.resolve()}",
                             "DXT_ENABLE_IO_TRACE=1"]
                 write_json(folder / "command.json", cmd)
+                if row["operation"] == "write":
+                    write_files.update(ior_files(base, row["processes"]))
                 run(cmd, timeout=86400, env=env, artifacts=folder, stop=stop)
                 stop.check()
                 after = counters(selected, row["cell"], devices[row["media"]], interface, stop)
@@ -637,6 +662,7 @@ def execute(args, config, rows, pools, devices, interface, original, allowed, st
                 write_json(folder / "result.json", record)
                 timings.append(record)
                 write_json(output / "timings.json", timings)
+            remove_ior_data(write_files)
         outcome = "complete"
     except PauseRequested as error:
         outcome = "paused"
@@ -656,6 +682,10 @@ def execute(args, config, rows, pools, devices, interface, original, allowed, st
             errors.append(f"restore pools: {error}")
         restoration = {"status": "failed" if errors else "restored",
                        "outcome": outcome, "errors": errors}
+        try:
+            remove_ior_data(staged_files | write_files)
+        except OSError as error:
+            restoration["data_cleanup_error"] = str(error)
         if pause_reason:
             restoration["reason"] = pause_reason
         if session != output:
@@ -663,6 +693,8 @@ def execute(args, config, rows, pools, devices, interface, original, allowed, st
         write_json(output / "restoration.json", restoration)
         if errors:
             raise RuntimeError("restoration incomplete: " + "; ".join(errors))
+        if "data_cleanup_error" in restoration:
+            raise RuntimeError("IOR data cleanup incomplete: " + restoration["data_cleanup_error"])
     if pause_reason:
         validated = sum(result["status"] == "validated" for result in timings)
         print(f"Paused safely: {validated}/{len(rows)} validated. "

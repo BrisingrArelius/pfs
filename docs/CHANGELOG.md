@@ -4,6 +4,12 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-29 — Remove temporary IOR data after use
+
+- Delete verified write outputs after each case, staged inputs after each
+  phase, and partial data on an orderly exit. Preserve logs and resume
+  evidence. Size the preflight space check for peak temporary usage.
+
 ## 2026-11-29 — Size IOR DXT traces per rank
 
 - Size the Darshan DXT record budget from each case's transfer count per rank

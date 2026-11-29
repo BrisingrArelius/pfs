@@ -37,10 +37,13 @@ drops are host-wide. The runner assigns targets to the named mixed pools and
 runs all D cases first, then moves the targets into the fast and slow pools
 and runs F/S. Each pool gets separate read inputs. Config B definitions are
 available for other experiments; the IOR matrix runs A only. The runner
-keeps results and IOR data, applies cap conditions, drops caches on anjuna2
+keeps the results and logs, applies cap conditions, drops caches on anjuna2
 and all four colvas, records local IOR output/summary, Darshan logs, placement,
 NIC/device counters and timings, and clears/restores saved pool membership
-afterward. A failure stops the run; inspect `restoration.json` and live state.
+afterward. IOR write outputs are deleted after each case is validated. Shared
+read inputs are deleted when their phase ends. An orderly pause or failure
+also removes any temporary IOR data owned by that session. A failure stops
+the run; inspect `restoration.json` and live state.
 
 ### Pause and continue across reservations
 
@@ -67,8 +70,8 @@ For the first reservation, use the same command without `--resume` and with
 that reservation's remaining hours. Resume requires a matching saved plan and
 pool IDs, successful previous restoration, live baseline membership, and no
 existing bandwidth caps. Validated cases are skipped; unfinished cases are
-retried with fresh inputs and outputs as needed. The original artifacts stay
-in place, later attempts go under `sessions/`, and `timings.json` combines
+retried with fresh inputs and outputs as needed. The original logs stay in
+place, later attempts go under `sessions/`, and `timings.json` combines
 validated timings across reservations.
 
 Two bundled safety helpers run automatically:
