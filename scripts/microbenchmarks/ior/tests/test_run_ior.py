@@ -112,6 +112,12 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("-e", cmd)
         self.assertNotIn("-z", cmd)
 
+    def test_dxt_budget_scales_with_transfers_per_rank(self):
+        large = plan_ior.case(4096, "random", "read", data=10 * 1024 * plan_ior.MIB)
+        self.assertIn("MAX_RECORDS 163840 DXT_POSIX\n", run_ior.darshan_config(large))
+        self.assertIn("MAX_RECORDS 65536 DXT_POSIX\n",
+                      run_ior.darshan_config({**large, "processes": 8}))
+
     def test_summary_is_checked(self):
         row = plan_ior.case(4096, "sequential", "read")
         native = {"summary": [{"API": "POSIX", "operation": "read", "numTasks": 1,

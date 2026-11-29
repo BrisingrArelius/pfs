@@ -127,6 +127,15 @@ def ior_command(row, path, summary, prepare=False):
     return cmd
 
 
+def darshan_config(row):
+    transfers_per_rank = row["total_bytes"] // (row["processes"] * row["transfer_bytes"])
+    # DXT has its own budget in 1 KiB record units, separate from MODMEM.
+    # Reserve 64 bytes per I/O for the trace segment and buffer growth.
+    dxt_records = max(65536, (transfers_per_rank + 15) // 16)
+    return ("MOD_ENABLE POSIX,DXT_POSIX\nMODMEM 512\n"
+            f"MAX_RECORDS 65536 POSIX\nMAX_RECORDS {dxt_records} DXT_POSIX\n")
+
+
 def verify_summary(summary, row):
     data = json.loads(Path(summary).read_text())
     rows = data.get("summary")
@@ -577,8 +586,7 @@ def execute(args, config, rows, pools, devices, interface, original, allowed, st
                 logs = folder / "darshan"
                 logs.mkdir()
                 config_file = folder / "darshan.conf"
-                config_file.write_text("MOD_ENABLE POSIX,DXT_POSIX\nMODMEM 512\n"
-                                       "MAX_RECORDS 65536 POSIX,DXT_POSIX\n")
+                config_file.write_text(darshan_config(row))
                 env = {k: v for k, v in os.environ.items()
                        if not k.startswith(("DARSHAN_", "DXT_")) and k != "LD_PRELOAD"}
                 # Instrument IOR ranks, not the mpirun process itself.

@@ -4,6 +4,12 @@ Per the [Working Rules](research/CONTEXT.md#working-rules), every change to the 
 
 ---
 
+## 2026-11-29 — Size IOR DXT traces per rank
+
+- Size the Darshan DXT record budget from each case's transfer count per rank
+  so large 4 KiB runs do not exhaust the fixed 64 MiB trace budget. Retain strict
+  trace validation and compatibility with saved runs.
+
 ## 2026-11-28 — Separate IOR cap and workload probes
 
 - Verify the cap with sequential direct I/O and record the workload-shaped
